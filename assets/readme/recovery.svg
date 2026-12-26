@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 350" role="img" aria-labelledby="t d">
+<title id="t">断线以后，问题不会重复发送</title>
+<desc id="d">四步：先记下这次提问；网络断开，后台任务继续；重新打开后接回原任务；结果不确定时如实提示，不自动重发。</desc>
+<style>
+text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif}
+.s{animation:lit 8s ease-in-out infinite}.s1{animation-delay:0s}.s2{animation-delay:2s}.s3{animation-delay:4s}.s4{animation-delay:6s}
+@keyframes lit{0%,24%{opacity:1}32%,92%{opacity:.62}100%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.s{animation:none}}
+</style>
+<rect width="1200" height="350" rx="24" fill="#f6f9fd"/>
+<text x="40" y="56" font-size="26" font-weight="700" fill="#14233b">断线以后，问题不会重复发送</text>
+<path d="M296 180h28M584 180h28M872 180h28" stroke="#a9b9cb" stroke-width="3" stroke-linecap="round"/>
+<g class="s s1"><rect x="40" y="92" width="256" height="176" rx="16" fill="#fff" stroke="#1f6fc0" stroke-width="2"/><circle cx="76" cy="130" r="17" fill="#1f6fc0"/><text x="76" y="136" text-anchor="middle" font-size="17" font-weight="700" fill="#fff">1</text><text x="104" y="138" font-size="22" font-weight="700" fill="#14233b">记下提问</text><text x="62" y="190" font-size="17" fill="#4d6079">每次提问都有</text><text x="62" y="220" font-size="17" fill="#4d6079">自己的编号</text></g>
+<g class="s s2"><rect x="328" y="92" width="256" height="176" rx="16" fill="#fff" stroke="#b86a12" stroke-width="2"/><circle cx="364" cy="130" r="17" fill="#b86a12"/><text x="364" y="136" text-anchor="middle" font-size="17" font-weight="700" fill="#fff">2</text><text x="392" y="138" font-size="22" font-weight="700" fill="#14233b">网络断开</text><text x="350" y="190" font-size="17" fill="#4d6079">已经发出的任务</text><text x="350" y="220" font-size="17" fill="#4d6079">在后台继续</text></g>
+<g class="s s3"><rect x="616" y="92" width="256" height="176" rx="16" fill="#fff" stroke="#1b8a68" stroke-width="2"/><circle cx="652" cy="130" r="17" fill="#1b8a68"/><text x="652" y="136" text-anchor="middle" font-size="17" font-weight="700" fill="#fff">3</text><text x="680" y="138" font-size="22" font-weight="700" fill="#14233b">重新打开</text><text x="638" y="190" font-size="17" fill="#4d6079">按编号接回原任务</text><text x="638" y="220" font-size="17" fill="#4d6079">继续显示回答</text></g>
+<g class="s s4"><rect x="904" y="92" width="256" height="176" rx="16" fill="#fff" stroke="#5b5fb5" stroke-width="2"/><circle cx="940" cy="130" r="17" fill="#5b5fb5"/><text x="940" y="136" text-anchor="middle" font-size="17" font-weight="700" fill="#fff">4</text><text x="968" y="138" font-size="22" font-weight="700" fill="#14233b">结果不确定</text><text x="926" y="190" font-size="17" fill="#4d6079">如实告诉你</text><text x="926" y="220" font-size="17" fill="#4d6079">不自动重发</text></g>
+<text x="40" y="314" font-size="17" fill="#4d6079">上一问没有确认结果时，仍然可以另开会话问下一题。</text>
+</svg>
