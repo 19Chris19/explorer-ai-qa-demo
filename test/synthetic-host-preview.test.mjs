@@ -25,6 +25,17 @@ test('built synthetic host serves modern task UI contract at root and nested pre
         await new Promise(resolve => setTimeout(resolve, 25));
       }
       assert.ok(address, output);
+      const html = await (await fetch(address + prefix + (prefix.endsWith('/') ? '' : '/') + '?embed=1')).text();
+      assert.match(html, /class="app-page qa-embedded"/u);
+      const assetPrefix = prefix === '/' ? '' : prefix;
+      const preloads = [...html.matchAll(/rel="modulepreload" href="([^"]+)"/gu)];
+      assert.ok(preloads.length >= 13);
+      for (const [, path] of preloads) {
+        assert.ok(path.startsWith(assetPrefix + '/'));
+        const module = await fetch(address + path);
+        assert.equal(module.status, 200);
+        assert.equal((await fetch(address + path, { headers: { 'If-None-Match': module.headers.get('etag') } })).status, 304);
+      }
       const api = `${address}${prefix === '/' ? '' : prefix}/api/qa`;
       assert.equal((await fetch(`${address}/ai-qa`)).status, 200);
       const health = await (await fetch(`${api}/health`)).json();

@@ -30,10 +30,15 @@
       </a>
       <nav class="top-nav" aria-label="当前板块">
         <a href="/" class="active" aria-current="page" data-i18n="qaNav">AI 问答</a>
-        <button id="communityOpen" class="top-nav-community" type="button" aria-haspopup="dialog" aria-controls="communityDialog" aria-expanded="false" data-i18n="communityNav">交流群</button>
       </nav>
       <div class="header-actions">
-        <button id="themeQuickToggle" class="icon-button" type="button" aria-label="切换深色模式" aria-pressed="false" title="切换深色模式">
+        <button id="newChat" class="header-button" type="button" aria-label="新建对话" title="新建对话">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"></use></svg><span data-i18n="newChat">新建对话</span>
+        </button>
+        <button id="showHistory" class="header-button" type="button" aria-label="最近对话" title="最近对话" aria-controls="historySidebar" aria-expanded="false">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#history"></use></svg><span data-i18n="recentChats">最近对话</span>
+        </button>
+        <button id="themeQuickToggle" class="icon-button theme-quick" type="button" aria-label="切换深色模式" aria-pressed="false" title="切换深色模式">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#moon"></use></svg>
         </button>
         <button id="moreToggle" class="icon-button more-toggle" type="button" aria-label="打开更多选项" aria-controls="moreMenu" aria-expanded="false" title="更多选项">
@@ -42,13 +47,6 @@
       </div>
     </header>
       <div id="moreMenu" class="more-menu" hidden>
-        <button id="newChat" class="menu-item" type="button">
-          <svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"></use></svg><span data-i18n="newChat">新建对话</span>
-        </button>
-        <button id="showHistory" class="menu-item" type="button" aria-controls="historySidebar" aria-expanded="false">
-          <svg class="icon" aria-hidden="true"><use href="/icons.svg#history"></use></svg><span data-i18n="recentChats">最近对话</span>
-        </button>
-        <div class="menu-divider"></div>
         <button id="languageButton" class="menu-item menu-setting" type="button" aria-label="切换语言">
           <span data-i18n="language">语言</span><span id="languageValue" class="menu-value">中文</span>
         </button>
@@ -65,8 +63,17 @@
         </button>
         <div class="menu-divider"></div>
         <div class="menu-service"><span data-i18n="serviceStatus">服务状态</span><span id="menuConnection">正在检查连接</span></div>
-        <div class="menu-service"><span>运行版本</span><span id="runtimeVersion">正在读取</span></div>
+        <div class="menu-service"><span data-i18n="siteVersion">网站版本</span><span id="runtimeVersion">正在读取</span></div>
         <p class="menu-disclaimer" data-i18n="disclaimer">回答可能不完整，请自行核对重要信息。</p>
+        <div class="menu-divider"></div>
+        <div class="menu-about">
+          <p data-i18n="aboutDemo">这是一个示例网站，用 IMApy 和 Provider 接入 IMA 知识库。</p>
+          <p class="menu-links">
+            <a href="https://github.com/19Chris19/explorer-ai-qa-demo" target="_blank" rel="noopener noreferrer" data-i18n="siteSource">网站源码</a>
+            <a href="https://github.com/19Chris19/ima-qa-web-agent" target="_blank" rel="noopener noreferrer">Provider</a>
+            <a href="https://github.com/19Chris19/IMApy" target="_blank" rel="noopener noreferrer">IMApy</a>
+          </p>
+        </div>
       </div>
     <aside class="site-sidebar" aria-label="主站导航">
       <a class="brand" href="https://3d.explorerglobal.cn/" aria-label="知天下主页">
@@ -124,10 +131,6 @@
                 <span id="webIntentLabel" class="web-intent-label" hidden data-i18n="webRequested">请求联网</span>
               </div>
               <div class="composer-actions">
-                <button id="micButton" class="icon-button tool-button voice-preview" type="button" aria-label="预览语音动画（不录音）" aria-pressed="false" title="预览语音动画（不录音）">
-                  <svg class="icon" aria-hidden="true"><use href="/icons.svg#mic"></use></svg>
-                  <span class="voice-equalizer" aria-hidden="true"><i></i><i></i><i></i></span>
-                </button>
                 <button id="sendButton" class="icon-button send-button" type="submit" aria-label="发送问题" title="发送问题">
                   <svg class="icon send-glyph send-glyph-arrow" aria-hidden="true"><use href="/icons.svg#arrow-up"></use></svg>
                   <svg class="icon send-glyph send-glyph-stop" aria-hidden="true"><use href="/icons.svg#square"></use></svg>
@@ -138,7 +141,6 @@
           <div class="suggestion-strip" id="suggestionStrip" aria-label="提问建议">
             <div id="suggestionList" class="suggestion-list" aria-live="off"></div>
           </div>
-          <span id="voicePreviewHint" class="voice-preview-hint" role="status" hidden></span>
           <p id="composerAccessNote" class="composer-access-note" role="status" hidden></p>
           <div class="composer-meta">
             <div id="connection" class="connection" role="status">正在检查连接</div>
@@ -148,16 +150,5 @@
       </div>
     </main>
   </div>
-  <dialog id="communityDialog" class="community-dialog" aria-modal="true" aria-labelledby="communityTitle" aria-describedby="communityDescription">
-    <section class="community-panel">
-      <button id="communityClose" class="icon-button community-close" type="button" aria-label="关闭交流群" title="关闭">
-        <svg class="icon" aria-hidden="true"><use href="/icons.svg#x"></use></svg>
-      </button>
-      <h2 id="communityTitle" data-i18n="communityTitle">3DGS 交流群</h2>
-      <p id="communityDescription" data-i18n="communityDescription">和更多创作者交流实践与经验</p>
-      <div class="community-placeholder" role="img" aria-labelledby="communityPlaceholder"><span id="communityPlaceholder" data-i18n="communityPlaceholder">示意 · 不可扫码</span></div>
-      <p class="community-note" data-i18n="communityUnavailable">入群方式待配置</p>
-    </section>
-  </dialog>
 </body>
 </html>

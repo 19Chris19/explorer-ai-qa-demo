@@ -2,8 +2,7 @@
 
 ## React Bits Prompt Bar
 
-The web-intent particle layer, bounded radial color wash, tool press feedback and
-staggered three-bar voice-preview animation
+The web-intent particle layer, bounded radial color wash and tool press feedback
 adapt the lightweight effects from
 [React Bits Prompt Bar](https://github.com/DavidHDev/react-bits/tree/main/src/content/Micro/PromptBar).
 

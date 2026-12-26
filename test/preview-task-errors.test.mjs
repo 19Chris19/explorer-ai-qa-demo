@@ -85,9 +85,12 @@ for (const queue of [false, true]) {
 test('422 is preserved only for allowlisted JSON submission errors', async t => {
   let headers = {};
   const f = fixture(t, () => json(privateError, 422, headers));
-  for (const path of ['/api/qa/tasks', '/api/qa/tasks/synthetic-task', '/api/qa/tasks/synthetic-task/events', '/questions.json']) {
+  for (const path of ['/api/qa/tasks', '/api/qa/tasks/synthetic-task', '/api/qa/tasks/synthetic-task/events']) {
     assert.equal((await f.request(path)).status, 503);
   }
+  const calls = f.calls.length;
+  assert.equal((await f.request('/questions.json')).status, 404);
+  assert.equal(f.calls.length, calls);
   for (headers of [{ 'ngrok-error-code': 'ERR_NGROK_3200' }, { 'Content-Type': 'text/html' }, { 'Content-Type': 'text/event-stream' }]) {
     assert.equal((await f.request('/api/qa/tasks', { method: 'POST', body: '{}' })).status, 503);
     assert.equal(f.responses.at(-1).code, 'preview_503');
@@ -161,8 +164,10 @@ test('only known JSON API errors may retain 410, never tunnel, SSE, asset or inv
     assert.equal(f.responses.at(-1).code, 'preview_503');
   }
   headers = {};
-  assert.equal((await f.request('/questions.json')).status, 503);
-  assert.equal(f.responses.at(-1).code, 'preview_503');
+  const calls = f.calls.length;
+  assert.equal((await f.request('/questions.json')).status, 404);
+  assert.equal(f.responses.at(-1).code, 'preview_404');
+  assert.equal(f.calls.length, calls);
 });
 
 test('maintenance Retry-After, unknown-error masking and admission restrictions remain intact', async t => {

@@ -59,7 +59,21 @@ test('server keeps Provider A credentials private and streams two turns under on
     await waitFor(`http://127.0.0.1:${frontendPort}/api/qa/health`);
     const page = await fetch(`http://127.0.0.1:${frontendPort}/`);
     assert.equal(page.status, 200);
-    assert.equal(page.headers.get('cache-control'), 'no-store');
+    assert.equal(page.headers.get('cache-control'), 'public, max-age=0, must-revalidate');
+    assert.equal(page.headers.get('set-cookie'), null);
+    const revalidated = await fetch(`http://127.0.0.1:${frontendPort}/`, { headers: { 'If-None-Match': page.headers.get('etag') } });
+    assert.equal(revalidated.status, 304);
+    const bootstrapHeaders = { 'X-Explorer-Preview-Visitor': 'a'.repeat(64) };
+    const firstHealth = await fetch(`http://127.0.0.1:${frontendPort}/api/qa/health`, { headers: bootstrapHeaders });
+    const previewCookie = firstHealth.headers.get('set-cookie');
+    assert.match(previewCookie, /HttpOnly; SameSite=Lax; Path=\/; Max-Age=2592000; Secure/u);
+    assert.equal(firstHealth.headers.get('x-preview-session'), 'established');
+    assert.equal(firstHealth.headers.get('cache-control'), 'no-store');
+    const nextHealth = await fetch(`http://127.0.0.1:${frontendPort}/api/qa/health`, {
+      headers: { ...bootstrapHeaders, Cookie: previewCookie.split(';')[0] },
+    });
+    assert.equal(nextHealth.headers.get('set-cookie'), null);
+    assert.equal(nextHealth.headers.get('x-preview-session'), 'established');
     const html = await page.text();
     assert.equal(html.includes('test-only-token'), false);
     assert.equal(html.includes('class="admin-link"'), false);

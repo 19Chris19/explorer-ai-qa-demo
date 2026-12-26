@@ -40,14 +40,14 @@ test('missing durable capability blocks all submissions and retains the draft in
   const view = await openUi({ fetchImpl: (url, options) => url === '/api/qa/health'
     ? json({ connected: true, authenticated: true, ready: true, contractSupported: true }) : conversations(url, options) });
   try {
-    await until(() => view.document.querySelector('#composerAccessNote').textContent.includes('不兼容'));
+    await until(() => view.document.querySelector('#composerAccessNote').textContent.includes('版本不匹配'));
     submit(view, 'Synthetic retained draft');
     assert.equal(view.document.querySelector('#question').value, 'Synthetic retained draft');
     assert.equal(view.document.querySelector('#sendButton').disabled, true);
-    assert.match(view.document.querySelector('#composerAccessNote').textContent, /不兼容/);
+    assert.match(view.document.querySelector('#composerAccessNote').textContent, /版本不匹配/);
     view.document.querySelector('#languageButton').click();
     submit(view, 'Synthetic retained draft');
-    assert.match(view.document.querySelector('#requestStatus').textContent, /Incompatible/);
+    assert.match(view.document.querySelector('#requestStatus').textContent, /versions do not match/);
     assert.equal(posts(view).length, 0);
   } finally { view.close(); }
 });

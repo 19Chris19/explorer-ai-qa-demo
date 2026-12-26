@@ -32,7 +32,7 @@ test('preview contains vendor errors and never repeats requests', async () => {
       globalThis.fetch = async () => { calls++; return new Response('ERR_NGROK_3200 synthetic-private-host internal failure', {
         status, headers: { 'Content-Type': 'text/html', 'Retry-After': '30', Location: 'https://synthetic-private-host/' },
       }); };
-      for (const [path, method] of [['', 'GET'], ['api/qa/ask', 'POST']]) {
+      for (const [path, method] of [['api/qa/health', 'GET'], ['api/qa/ask', 'POST']]) {
         const before = calls;
         const res = await proxy(request(path, method));
         const body = await res.text();
@@ -40,16 +40,16 @@ test('preview contains vendor errors and never repeats requests', async () => {
         assert.doesNotMatch(body, /NGROK|private-host|internal failure/);
         assert.equal(res.headers.get('location'), null);
         assert.equal(res.headers.get('cache-control'), 'no-store');
-        assert.match(res.headers.get('content-type'), path ? /application\/json/ : /text\/html/);
+        assert.match(res.headers.get('content-type'), /application\/json/);
       }
     }
     globalThis.fetch = async () => { throw Error('synthetic secret network detail'); };
-    assert.match(await (await proxy(request(''))).text(), /服务暂时连接不上/);
+    assert.match(await (await proxy(request('api/qa/health'))).text(), /服务暂时连接不上/);
     globalThis.fetch = async () => new Response('<html>vendor error</html>', { headers: { 'Content-Type': 'text/html' } });
-    assert.equal((await proxy(request('app.js'))).status, 503);
+    assert.equal((await proxy(request('app.js'))).status, 404);
     assert.equal((await proxy(request('api/qa/health'))).status, 503);
     globalThis.fetch = async () => new Response('vendor error', { headers: { 'Content-Type': 'text/html', 'ngrok-error-code': 'ERR_NGROK_3200' } });
-    assert.equal((await proxy(request(''))).status, 503);
+    assert.equal((await proxy(request('api/qa/health'))).status, 503);
     assert.equal(await (await proxy(request('', 'HEAD'))).text(), '');
   } finally {
     globalThis.fetch = saved.fetch;
