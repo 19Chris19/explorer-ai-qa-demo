@@ -10,14 +10,14 @@ test('keyboard menu and history close return to a visible entry; pointer dismiss
     const history = doc.querySelector('#historySidebar'), question = doc.querySelector('#question');
     const escape = () => doc.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     toggle.focus(); toggle.click();
-    assert.equal(doc.activeElement.id, 'newChat');
+    assert.equal(doc.activeElement.id, 'languageButton');
     escape(); assert.equal(menu.hidden, true); assert.equal(doc.activeElement, toggle);
     toggle.click(); doc.querySelector('#showHistory').click();
     assert.equal(doc.activeElement.id, 'historySearch');
     const close = doc.querySelector('#historyClose'); close.focus(); close.click();
-    assert.equal(history.hidden, true); assert.equal(doc.activeElement, toggle);
+    assert.equal(history.hidden, true); assert.equal(doc.activeElement.id, 'showHistory');
     toggle.click(); doc.querySelector('#showHistory').click();
-    escape(); assert.equal(doc.activeElement, toggle);
+    escape(); assert.equal(doc.activeElement.id, 'showHistory');
     toggle.click(); doc.querySelector('#showHistory').click();
     question.dispatchEvent(new window.Event('pointerdown', { bubbles: true })); question.focus();
     assert.equal(history.hidden, true); assert.equal(doc.activeElement, question);

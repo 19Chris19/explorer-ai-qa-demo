@@ -77,7 +77,6 @@ const staticFiles = new Map([
   ['/turn-lifecycle.mjs', ['public/turn-lifecycle.mjs', 'text/javascript; charset=utf-8']],
   ['/answer-process.mjs', ['public/answer-process.mjs', 'text/javascript; charset=utf-8']],
   ['/prompt-sparks.mjs', ['public/prompt-sparks.mjs', 'text/javascript; charset=utf-8']],
-  ['/voice-preview.mjs', ['public/voice-preview.mjs', 'text/javascript; charset=utf-8']],
   ['/message-shape.mjs', ['public/message-shape.mjs', 'text/javascript; charset=utf-8']],
   ['/composer-shape.mjs', ['public/composer-shape.mjs', 'text/javascript; charset=utf-8']],
   ['/send-motion.mjs', ['public/send-motion.mjs', 'text/javascript; charset=utf-8']],

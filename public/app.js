@@ -1,6 +1,5 @@
 import { createQuestionRotation } from './question-rotation.mjs';
 import { createPromptSparks } from './prompt-sparks.mjs';
-import { createVoicePreview } from './voice-preview.mjs';
 import { inspectSourceEvidence } from './source-evidence.mjs';
 import { lifecycleView, taskLifecycleTiming, elapsedLifecycleTiming } from './turn-lifecycle.mjs';
 import { createAnswerProcess } from './answer-process.mjs';
@@ -38,9 +37,6 @@ const history = document.querySelector('#historySidebar');
 const historySearch = document.querySelector('#historySearch');
 const moreToggle = document.querySelector('#moreToggle');
 const moreMenu = document.querySelector('#moreMenu');
-const communityOpen = document.querySelector('#communityOpen');
-const communityDialog = document.querySelector('#communityDialog');
-const communityClose = document.querySelector('#communityClose');
 const suggestionStrip = document.querySelector('#suggestionStrip');
 const suggestionList = document.querySelector('#suggestionList');
 const suggestionMotion = { expand: 520, flight: 620, settle: 420 };
@@ -52,14 +48,7 @@ const modelPicker = globalThis.ChatModelPicker.create({mount:document.querySelec
 
 const webIntentLabel = document.querySelector('#webIntentLabel');
 const composerSparks = createPromptSparks(document.querySelector('#composerSparks'), { root: form });
-const micButton = document.querySelector('#micButton');
-const voicePreviewHint = document.querySelector('#voicePreviewHint');
 const accessNote = document.querySelector('#composerAccessNote');
-let voiceHintTimer = 0;
-const voicePreview = createVoicePreview({
-  setTimeout: window.setTimeout.bind(window), clearTimeout: window.clearTimeout.bind(window),
-  onChange: updateVoicePreviewControl,
-});
 const composerWrap = document.querySelector('#composerWrap');
 const composerFloatActions = document.querySelector('#composerFloatActions');
 const jumpLatest = document.querySelector('#jumpLatest');
@@ -91,6 +80,8 @@ let pendingQueueProjection = null;
 let welcomeAnchorHeld = false;
 let exitingWelcome = null;
 let webStateTimer = 0;
+let healthTimer = 0;
+let pageHidden = false;
 const ui = {
   locale: localStorage.getItem(storageKey('qa-ui-locale')) === 'en' ? 'en' : 'zh',
   color: ['blue', 'teal', 'graphite'].includes(localStorage.getItem(storageKey('qa-ui-color'))) ? localStorage.getItem(storageKey('qa-ui-color')) : 'blue',
@@ -99,15 +90,15 @@ const ui = {
 const labels = {
   zh: {
     myNav: '我的创作', uploadNav: '上传作品', contestNav: '创作大赛', videoNav: '视频渲染', award: '奖', mainSiteLogin: '登录',
-    qaNav: 'AI 问答', communityNav: '交流群', worldNav: '3DGS世界', computeNav: '免费计算', guideNav: '创作指南', aboutNav: '关于我们',
+    qaNav: 'AI 问答', worldNav: '3DGS世界', computeNav: '免费计算', guideNav: '创作指南', aboutNav: '关于我们',
     newChat: '新建对话', recentChats: '最近对话', moreOptions: '更多选项', historyClose: '关闭最近对话', language: '语言', themeColor: '主题色', darkMode: '深色模式', serviceStatus: '服务状态', historyFoot: '对话记录保留 7 天。',
-    titleLead: '你的 3DGS 疑问', titleSubject: '随时来聊', intro: '由一线 3DGS 社群的真实交流与持续积累的实战经验驱动', placeholder: '输入你的 3DGS 问题',
-    communityTitle: '3DGS 交流群', communityDescription: '和更多创作者交流实践与经验', communityPlaceholder: '示意 · 不可扫码', communityUnavailable: '入群方式待配置', communityClose: '关闭交流群', toDark: '切换深色模式', toLight: '切换浅色模式',
+    titleLead: '你的 3DGS 疑问', titleSubject: '随时来聊', intro: '由一线 3DGS 社群的真实交流与持续积累的实战经验驱动', placeholder: '输入你的 3DGS 问题', followUp: '继续追问',
+    toDark: '切换深色模式', toLight: '切换浅色模式',
     searchHistory: '搜索对话', noHistory: '还没有对话', noMatches: '没有匹配的对话', newConversation: '新对话', deleteConfirm: '确定删除这段对话吗？',
-    disclaimer: '回答可能不完整，请自行核对重要信息。', webRequested: '本轮请求联网', webIntentOn: '本轮将请求联网',
+    disclaimer: '回答可能不完整，请自行核对重要信息。', siteVersion: '网站版本', siteSource: '网站源码', aboutDemo: '这是一个示例网站，用 IMApy 和 Provider 接入 IMA 知识库。', webRequested: '本轮请求联网', webIntentOn: '本轮将请求联网',
     webEvidence: '已取得可验证网页来源 {count} 条', webNoEvidence: '已请求联网 · 未取得可验证网页来源', evidenceUnverified: '来源信息无法验证',
-    webSources: '网页来源 {count} 条', micPreview: '预览语音动画（不录音）', micPreviewStop: '结束语音动画预览（不录音）', micPreviewHint: '仅动画预览，不录音',
-    ready: '知识库问答可接收', verified: '知识库问答已验证', noCapacity: '账号容量暂不可用', noCredentials: '等待接入凭证', incompatible: '问答协议版本不兼容', offline: '服务暂不可用', checking: '正在检查连接',
+    webSources: '网页来源 {count} 条',
+    ready: '可以提问', verified: '可以提问', noCapacity: '现在没有可用的问答账号，请稍后再试', noCredentials: '问答服务还没有接入账号', incompatible: '网站和问答服务的版本不匹配', offline: '暂时连不上问答服务，请稍后再试', checking: '正在检查连接',
     jumpLatest: '回到最新', sendQuestion: '发送问题', preparingConversation: '正在准备会话…', sendingQuestion: '正在发送问题…', queueSubmitting: '正在加入队列…', stopAnswer: '停止回答', enqueueQuestion: '加入队列', queued: '排队中', paused: '上一轮未完成，已暂停', starting: '即将回答', editQueued: '编辑待发问题', deleteQueued: '删除待发问题', saveQueued: '保存修改', cancelEdit: '取消编辑',
     copyAnswer: '复制回答 Markdown', copyPartial: '复制已收到的部分回答', copied: '已复制', copyFailed: '复制失败，请选择下面的文字复制', closeCopyText: '关闭可复制文字',
     copySelection: '复制选中文字', selectionActions: '选中文字操作', selectionCopyFailed: '复制失败，可选择下方文字复制',
@@ -122,15 +113,15 @@ const labels = {
   },
   en: {
     myNav: 'My creations', uploadNav: 'Upload', contestNav: 'Contest', videoNav: 'Video rendering', award: 'Prize', mainSiteLogin: 'Sign in',
-    qaNav: 'AI Q&A', communityNav: 'Community', worldNav: '3DGS World', computeNav: 'Free Compute', guideNav: 'Guide', aboutNav: 'About',
+    qaNav: 'AI Q&A', worldNav: '3DGS World', computeNav: 'Free Compute', guideNav: 'Guide', aboutNav: 'About',
     newChat: 'New conversation', recentChats: 'Recent conversations', moreOptions: 'More options', historyClose: 'Close recent conversations', language: 'Language', themeColor: 'Accent color', darkMode: 'Dark mode', serviceStatus: 'Service status', historyFoot: 'Conversations are kept for 7 days.',
-    titleLead: 'Have a 3DGS question', titleSubject: "Let's talk", intro: 'Powered by real 3DGS community conversations and a growing body of hands-on experience', placeholder: 'Ask a 3DGS question',
-    communityTitle: '3DGS community', communityDescription: 'Share experiences with other creators', communityPlaceholder: 'Preview · not scannable', communityUnavailable: 'Join details are not configured yet', communityClose: 'Close community', toDark: 'Switch to dark mode', toLight: 'Switch to light mode',
+    titleLead: 'Have a 3DGS question', titleSubject: "Let's talk", intro: 'Powered by real 3DGS community conversations and a growing body of hands-on experience', placeholder: 'Ask a 3DGS question', followUp: 'Ask a follow-up',
+    toDark: 'Switch to dark mode', toLight: 'Switch to light mode',
     searchHistory: 'Search conversations', noHistory: 'No conversations yet', noMatches: 'No matching conversations', newConversation: 'New conversation', deleteConfirm: 'Delete this conversation?',
-    disclaimer: 'Answers may be incomplete. Verify important details.', webRequested: 'Request web sources for this turn', webIntentOn: 'Web sources requested for this turn',
+    disclaimer: 'Answers may be incomplete. Verify important details.', siteVersion: 'Site version', siteSource: 'Site source', aboutDemo: 'An example site that connects to an IMA knowledge base through IMApy and the Provider.', webRequested: 'Request web sources for this turn', webIntentOn: 'Web sources requested for this turn',
     webEvidence: 'Verified web sources: {count}', webNoEvidence: 'Web requested · no verifiable web sources found', evidenceUnverified: 'Source evidence could not be verified',
-    webSources: 'Web sources: {count}', micPreview: 'Preview voice animation (no recording)', micPreviewStop: 'End voice animation preview (no recording)', micPreviewHint: 'Animation only; no recording',
-    ready: 'Knowledge Q&A available', verified: 'Knowledge Q&A verified', noCapacity: 'No account capacity', noCredentials: 'Waiting for credentials', incompatible: 'Incompatible Q&A contract', offline: 'Service unavailable', checking: 'Checking connection',
+    webSources: 'Web sources: {count}',
+    ready: 'Ready', verified: 'Ready', noCapacity: 'No Q&A account is available right now. Please try again later.', noCredentials: 'The Q&A service has no account yet', incompatible: 'The site and Q&A service versions do not match', offline: 'Cannot reach the Q&A service. Please try again later.', checking: 'Checking connection',
     jumpLatest: 'Jump to latest', sendQuestion: 'Send question', preparingConversation: 'Preparing conversation…', sendingQuestion: 'Sending question…', queueSubmitting: 'Adding to queue…', stopAnswer: 'Stop answer', enqueueQuestion: 'Queue next', queued: 'Queued', paused: 'Paused after an incomplete turn', starting: 'Starting next answer', editQueued: 'Edit queued question', deleteQueued: 'Remove queued question', saveQueued: 'Save changes', cancelEdit: 'Cancel editing',
     copyAnswer: 'Copy answer Markdown', copyPartial: 'Copy received partial answer', copied: 'Copied', copyFailed: 'Copy failed; select the text below to copy', closeCopyText: 'Close selectable text',
     copySelection: 'Copy selected text', selectionActions: 'Selected text actions', selectionCopyFailed: 'Copy failed; select the text below',
@@ -176,21 +167,23 @@ function applyPreferences() {
   historySearch.setAttribute('aria-label', t('searchHistory'));
   moreToggle.setAttribute('aria-label', t('moreOptions'));
   moreToggle.title = t('moreOptions');
+  for (const [id, key] of [['#newChat', 'newChat'], ['#showHistory', 'recentChats']]) {
+    const button = document.querySelector(id);
+    button.setAttribute('aria-label', t(key));
+    button.title = t(key);
+  }
   moreMenu.setAttribute('aria-label', t('moreOptions'));
-  communityClose.setAttribute('aria-label', t('communityClose'));
-  communityClose.title = t('communityClose');
   history.setAttribute('aria-label', t('recentChats'));
   document.querySelector('#historyClose').setAttribute('aria-label', t('historyClose'));
   document.querySelector('#historyClose').title = t('historyClose');
   updateWebIntentControl();
-  updateVoicePreviewControl();
   renderSuggestions();
   updateFloatingControls();
   hostBridge?.preferences({ locale: ui.locale, dark: ui.dark, color: ui.color });
 }
 
 function updateQuestionPlaceholder() {
-  question.placeholder = main.classList.contains('is-empty') ? t('placeholder') : '';
+  question.placeholder = main.classList.contains('is-empty') ? t('placeholder') : t('followUp');
 }
 
 function closeMore({ restore = false } = {}) {
@@ -204,37 +197,15 @@ function closeHistory({ restore = false } = {}) {
   const ownedFocus = history.contains(document.activeElement);
   history.hidden = true;
   document.querySelector('#showHistory').setAttribute('aria-expanded', 'false');
-  if (restore && ownedFocus) restoreHeaderFocus();
+  if (restore && ownedFocus) restoreHeaderFocus(document.querySelector('#showHistory'));
 }
 
-function restoreHeaderFocus() {
+function restoreHeaderFocus(target = moreToggle) {
   if (document.body.classList.contains('qa-embedded')) hostBridge?.returnFocus();
-  else moreToggle.focus();
+  else target.focus();
 }
-
-function closeCommunity() {
-  if (!communityDialog.open) return;
-  if (typeof communityDialog.close === 'function') communityDialog.close();
-  else communityDialog.removeAttribute('open');
-  communityOpen.setAttribute('aria-expanded', 'false');
-  communityOpen.focus();
-}
-
-communityOpen.addEventListener('click', () => {
-  if (communityDialog.open) return;
-  closeMore();
-  closeHistory();
-  if (typeof communityDialog.showModal === 'function') communityDialog.showModal();
-  else communityDialog.setAttribute('open', '');
-  communityOpen.setAttribute('aria-expanded', 'true');
-  communityClose.focus();
-});
-communityClose.addEventListener('click', closeCommunity);
-communityDialog.addEventListener('cancel', event => { event.preventDefault(); closeCommunity(); });
-communityDialog.addEventListener('click', event => { if (event.target === communityDialog) closeCommunity(); });
 
 document.querySelector('#newChat').addEventListener('click', async () => {
-  voicePreview.stop();
   interruptSendMotion();
   try {
     if (!await openNewConversation()) return;
@@ -248,10 +219,11 @@ moreToggle.addEventListener('click', event => {
   if (!moreMenu.hidden) return closeMore();
   moreMenu.hidden = false;
   moreToggle.setAttribute('aria-expanded', 'true');
-  if (event.detail === 0) document.querySelector('#newChat').focus();
+  if (event.detail === 0) document.querySelector('#languageButton').focus();
 });
 document.querySelector('#showHistory').addEventListener('click', () => {
   closeMore();
+  if (!history.hidden) return closeHistory({ restore: true });
   history.hidden = false;
   document.querySelector('#showHistory').setAttribute('aria-expanded', 'true');
   historySearch.focus();
@@ -278,21 +250,15 @@ function toggleDarkMode() {
 }
 document.querySelector('#darkModeButton').addEventListener('click', toggleDarkMode);
 document.querySelector('#themeQuickToggle').addEventListener('click', toggleDarkMode);
-micButton.addEventListener('click', () => {
-  voicePreview.toggle();
-  clearTimeout(voiceHintTimer);
-  voicePreviewHint.textContent = t('micPreviewHint');
-  voicePreviewHint.hidden = false;
-  voiceHintTimer = window.setTimeout(() => { voicePreviewHint.hidden = true; }, 2400);
-});
 window.addEventListener('pagehide', () => {
-  voicePreview.stop();
+  pageHidden = true;
+  clearTimeout(healthTimer);
   composerSparks.setActive(false);
   clearSuggestionMotion();
   composerResizeMotion?.cancel();
   composerResizeMotion = null;
 });
-window.addEventListener('pageshow', updateWebIntentControl);
+window.addEventListener('pageshow', () => { pageHidden = false; updateWebIntentControl(); recheckHealth(); });
 webSearchButton.addEventListener('click', () => {
   if (!state.webIntentSupported) return;
   state.webRequested = !state.webRequested;
@@ -403,18 +369,6 @@ document.addEventListener('pointerdown', event => {
   if (!event.target.closest('#historySidebar, #showHistory')) closeHistory();
 });
 document.addEventListener('keydown', event => {
-  if (communityDialog.open) {
-    if (event.key === 'Escape') { event.preventDefault(); closeCommunity(); return; }
-    if (event.key === 'Tab') {
-      const controls = [...communityDialog.querySelectorAll('button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])')];
-      const first = controls[0], last = controls.at(-1);
-      if (controls.length && (event.shiftKey && document.activeElement === first || !event.shiftKey && document.activeElement === last)) {
-        event.preventDefault();
-        (event.shiftKey ? last : first).focus();
-      }
-    }
-    return;
-  }
   if (event.key !== 'Escape') return;
   if (!history.hidden) closeHistory({ restore: true });
   else if (!moreMenu.hidden) closeMore({ restore: true });
@@ -449,7 +403,7 @@ async function checkHealth() {
     const data = await response.json();
     state.webIntentSupported = response.ok && data.webIntentSupported === true;
     state.durableTasksSupported = response.ok && data.durableTasksSupported === true;
-    document.querySelector('#runtimeVersion').textContent = `${data.websiteRelease || 'local-dev'} · Provider 合同 ${data.contractSupported ? 'v1' : '未确认'}`;
+    document.querySelector('#runtimeVersion').textContent = data.websiteRelease || 'local-dev';
     if (!state.webIntentSupported) state.webRequested = false;
     updateWebIntentControl();
     state.access = providerAccessState(response.ok, data);
@@ -469,7 +423,17 @@ async function checkHealth() {
   accessNote.textContent = ['ready', 'checking'].includes(state.access) ? '' : t(state.access);
   accessNote.hidden = !accessNote.textContent;
   updateSendButton();
+  clearTimeout(healthTimer);
+  if (state.access !== 'ready' && !pageHidden) healthTimer = window.setTimeout(recheckHealth, 15000);
 }
+
+// A page opened while the service is away recovers without a manual reload.
+function recheckHealth() {
+  clearTimeout(healthTimer);
+  if (state.access !== 'ready' && !document.hidden) void checkHealth();
+}
+document.addEventListener('visibilitychange', recheckHealth);
+window.addEventListener('online', recheckHealth);
 
 function setConnection(text, ready, title = '') {
   connection.textContent = text;
@@ -592,7 +556,6 @@ async function openNewConversation(keepSelection = false) {
 }
 
 function setConversation(id, keepSelection = false) {
-  voicePreview.stop();
   archiveConversationId = '';
   state.conversationId = id;
   void modelPicker.refresh(id, keepSelection);
@@ -808,7 +771,6 @@ function hasUnconfirmedSubmission() {
 }
 
 async function submitQuestion() {
-  voicePreview.stop();
   const text = question.value.trim();
   if (!text || state.openingConversation || state.preparing || state.queueSubmitting) return;
   if (state.access !== 'ready') { status(t(state.access), true); return; }
@@ -984,13 +946,6 @@ function updateWebIntentControl() {
   composerSparks.setActive(state.webRequested || (state.activeWebRequest && state.webRequestState === 'searching'));
 }
 
-function updateVoicePreviewControl() {
-  micButton.classList.toggle('is-previewing', voicePreview.active);
-  micButton.setAttribute('aria-pressed', String(voicePreview.active));
-  const label = t(voicePreview.active ? 'micPreviewStop' : 'micPreview');
-  micButton.title = label;
-  micButton.setAttribute('aria-label', label);
-}
 
 function setWebRequestState(value) {
   if (webStateTimer) clearTimeout(webStateTimer);

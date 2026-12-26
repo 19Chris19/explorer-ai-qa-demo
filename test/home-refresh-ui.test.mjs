@@ -19,28 +19,22 @@ test('homepage offers three editable suggestions after the composer without subm
   } finally { ui.close(); }
 });
 
-test('community placeholder opens as a dialog and Escape restores focus without claiming a join link', async () => {
+test('header keeps new chat and history one tap away and offers no unfinished controls', async () => {
   const ui = await openUi();
   try {
-    const { document, window, requests } = ui;
-    const open = document.querySelector('#communityOpen');
-    const dialog = document.querySelector('#communityDialog');
-    const close = document.querySelector('#communityClose');
-    open.click();
-    assert.equal(dialog.open, true);
-    assert.equal(open.getAttribute('aria-expanded'), 'true');
-    assert.equal(document.activeElement, close);
-    assert.match(dialog.textContent, /示意 · 不可扫码/u);
-    assert.match(dialog.textContent, /入群方式待配置/u);
-    assert.equal(dialog.querySelector('a[href]'), null);
-    const tab = new window.KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
-    close.dispatchEvent(tab);
-    assert.equal(tab.defaultPrevented, true);
-    close.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-    assert.equal(dialog.open, false);
-    assert.equal(open.getAttribute('aria-expanded'), 'false');
-    assert.equal(document.activeElement, open);
-    assert.equal(requests.some(item => item.options?.method === 'POST'), false);
+    const { document } = ui;
+    const actions = document.querySelector('.header-actions');
+    const history = actions.querySelector('#showHistory');
+    assert.ok(actions.querySelector('#newChat'));
+    history.click();
+    assert.equal(document.querySelector('#historySidebar').hidden, false);
+    assert.equal(history.getAttribute('aria-expanded'), 'true');
+    history.click();
+    assert.equal(document.querySelector('#historySidebar').hidden, true);
+    assert.equal(history.getAttribute('aria-expanded'), 'false');
+    assert.equal(document.querySelector('#micButton, #communityDialog'), null);
+    assert.deepEqual([...document.querySelectorAll('.menu-links a')].map(link => link.pathname),
+      ['/19Chris19/explorer-ai-qa-demo', '/19Chris19/ima-qa-web-agent', '/19Chris19/IMApy']);
   } finally { ui.close(); }
 });
 
@@ -58,5 +52,21 @@ test('header and menu theme switches share the same saved preference', async () 
     assert.equal(ui.document.body.classList.contains('dark'), false);
     assert.equal(quick.getAttribute('aria-pressed'), 'false');
     assert.equal(ui.window.localStorage.getItem('qa-ui-dark'), 'false');
+  } finally { ui.close(); }
+});
+
+test('a page opened while the service is away recovers without a reload', async () => {
+  let online = false;
+  const ui = await openUi({ fetchImpl: url => url === '/api/qa/health' && !online
+    ? { ok: false, json: async () => ({ connected: false }) } : undefined });
+  try {
+    const { document, window } = ui;
+    const note = document.querySelector('#composerAccessNote');
+    assert.match(note.textContent, /暂时连不上/u);
+    online = true;
+    window.dispatchEvent(new window.Event('online'));
+    for (let i = 0; i < 100 && !note.hidden; i++) await new Promise(resolve => setTimeout(resolve, 5));
+    assert.equal(note.hidden, true);
+    assert.equal(document.querySelector('#menuConnection').textContent, '可以提问');
   } finally { ui.close(); }
 });

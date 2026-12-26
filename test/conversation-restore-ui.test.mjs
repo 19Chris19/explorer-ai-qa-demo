@@ -60,7 +60,6 @@ test('restoring an empty conversation keeps the welcome screen and ID; history s
     copyFileSync(join(root, 'public/turn-lifecycle.mjs'), join(moduleDir, 'turn-lifecycle.mjs'));
     copyFileSync(join(root, 'public/answer-process.mjs'), join(moduleDir, 'answer-process.mjs'));
     copyFileSync(join(root, 'public/prompt-sparks.mjs'), join(moduleDir, 'prompt-sparks.mjs'));
-    copyFileSync(join(root, 'public/voice-preview.mjs'), join(moduleDir, 'voice-preview.mjs'));
     copyFileSync(join(root, 'public/message-shape.mjs'), join(moduleDir, 'message-shape.mjs'));
     copyFileSync(join(root, 'public/composer-shape.mjs'), join(moduleDir, 'composer-shape.mjs'));
     copyFileSync(join(root, 'public/send-motion.mjs'), join(moduleDir, 'send-motion.mjs'));
@@ -98,31 +97,17 @@ test('restoring an empty conversation keeps the welcome screen and ID; history s
     assert.equal(window.document.querySelector('#askForm').classList.contains('is-web-armed'), false);
     assert.equal(window.document.querySelector('#requestStatus').textContent, '');
     assert.equal(window.document.querySelectorAll('#sendButton .send-glyph').length, 2);
-    const mic = window.document.querySelector('#micButton');
     const draft = window.document.querySelector('#question');
     assert.equal(window.document.querySelector('#sendButton').disabled, true);
     draft.value = '合成草稿';
     draft.dispatchEvent(new window.Event('input', { bubbles: true }));
     assert.equal(window.document.querySelector('#sendButton').disabled, false);
-    const requestCount = requests.length;
-    mic.click();
-    assert.equal(mic.getAttribute('aria-pressed'), 'true');
-    assert.match(mic.title, /不录音/);
-    assert.equal(window.document.querySelector('#voicePreviewHint').hidden, false);
-    assert.match(window.document.querySelector('#voicePreviewHint').textContent, /不录音/);
-    assert.equal(mic.querySelectorAll('.voice-equalizer i').length, 3);
-    assert.equal(draft.value, '合成草稿');
-    assert.equal(requests.length, requestCount);
-    window.document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape' }));
-    assert.equal(mic.getAttribute('aria-pressed'), 'false');
-    mic.click();
 
     const filled = [...window.document.querySelectorAll('.conversation-open')]
       .find(button => button.textContent === '有消息的会话');
     filled.click();
     await until(() => window.document.querySelector('.chat-thread .message'));
     assert.equal(main.classList.contains('is-empty'), false);
-    assert.equal(mic.getAttribute('aria-pressed'), 'false');
     assert.equal(window.document.querySelector('.chat-thread .message')?.textContent, '合成首问');
     assert.equal(window.document.querySelector('.chat-thread .message.assistant .message-content')?.textContent, '合成回答');
     assert.equal(window.document.querySelector('.chat-thread .message-label'), null);
@@ -132,7 +117,7 @@ test('restoring an empty conversation keeps the welcome screen and ID; history s
     assert.equal(process.querySelector('li').textContent, '合成检索进度');
     assert.equal(process.previousElementSibling.className.includes('answer-lifecycle'), true);
     assert.equal(window.document.querySelector('.answer-lifecycle-details').textContent, '等待 0.4 秒 · 用时 1.2 秒');
-    assert.equal(window.document.querySelector('#question').placeholder, '');
+    assert.equal(window.document.querySelector('#question').placeholder, '继续追问');
 
     const empty = [...window.document.querySelectorAll('.conversation-open')]
       .find(button => button.textContent === '空会话');
