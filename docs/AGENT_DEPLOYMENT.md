@@ -39,13 +39,12 @@
 
 ## 新安装
 
-本仓库源码公开；Agent 仍须单独核对 GHCR 网站镜像拉取权限。2026-11-07 对 v0.5.0 镜像的匿名拉取令牌请求返回 401，当前需先取得镜像授权；状态可能变化。认证通过 GitHub/Docker 的安全流程完成，不把访问令牌交给聊天记录。Git、Docker/Compose 和系统授权须先就绪。
+本仓库源码公开。2026-12-25 检查时，Provider v0.8.2 镜像可匿名拉取。网站 v0.6.3 镜像的匿名令牌请求返回 401，仍需授权。认证通过 GitHub/Docker 的安全流程完成，不把访问令牌交给聊天记录。Git、Docker/Compose 和系统授权须先就绪。
 
-公开的 Provider 和网站源码不等于网站 GHCR 包可匿名拉取。
-先由维护者确认部署身份对配套镜像的读取授权，再运行初始化；遇到 401/403 停止，
+先由维护者确认部署身份有权拉取网站镜像，再运行初始化。遇到 401/403 停止，
 不能改用未知镜像或复制 Air 配置绕过。安装器不会替用户授予注册表权限。
 
-发布后的 Mac/Linux 命令：
+先按 README 的[自己部署](../README.md#自己部署)检出 `v0.6.3`，再运行 Mac/Linux 命令：
 
 ```sh
 sh onboard.sh doctor
@@ -63,8 +62,8 @@ Windows:
 
 Shell/PowerShell 包装自动取得固定 Provider tag 的源码，引导器下载用户级 Node 和版本匹配的专用 Chromium。不会改日常浏览器、全局 Node 或已有 Docker 服务；不绕过 Windows 执行策略。Linux server 模式不安装桌面浏览器。
 
-发布模式从公开仓库 `https://github.com/19Chris19/ima-qa-web-agent.git` 的
-`deploy/bundle.env` 的 Provider tag 取得工具；本分支默认镜像为
+发布模式读取本仓库 `deploy/bundle.env` 的 Provider tag，从公开 Provider 仓库取得工具。
+本版本默认镜像为
 `ghcr.io/19chris19/ima-qa-web-agent:v0.8.2` 与
 `ghcr.io/19chris19/explorer-ai-qa-demo:v0.6.3`；不跟随 main/latest。
 执行缓存工具前核对 origin、tag 对应提交与干净工作树；不匹配时停止，不能删除
