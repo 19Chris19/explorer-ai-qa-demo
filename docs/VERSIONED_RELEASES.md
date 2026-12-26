@@ -2,7 +2,7 @@
 
 ## 当前版本入口
 
-当前稳定配对为网站 v0.6.3 与 Provider v0.8.2，以 `deploy/bundle.env` 为准。安装前核对两仓稳定 Release 与镜像附件。新安装见 README 的[自己部署](../README.md#自己部署)和 [Agent 引导](AGENT_DEPLOYMENT.md)，默认独立 Provider。安装固定实际摘要，正式流水线记录两边镜像与源码。下文 v0.2.0 命令仅供旧版维护参考。
+当前稳定配对为网站 v0.6.4 与 Provider v0.8.2，以 `deploy/bundle.env` 为准。安装前核对两仓稳定 Release 与镜像附件。新安装见 README 的[自己部署](../README.md#自己部署)和 [Agent 引导](AGENT_DEPLOYMENT.md)，默认独立 Provider。安装固定实际摘要，正式流水线记录两边镜像与源码。下文 v0.2.0 命令仅供旧版维护参考。
 
 ## v0.2.0 已发布基线
 
@@ -72,4 +72,4 @@ image ID 与 revision；不能声称它具有未拉取的注册表摘要。不�
 
 ## 历史版本与当前任务协议
 
-v0.2.1 / Provider v0.4.2 是历史引导扫码基线。v0.4.4 / Provider v0.6.4 已要求持久任务能力。当前 v0.6.3 / Provider v0.8.2 继续要求 `durable_qa_tasks_v1`，不回退旧接口。新安装入口与状态区分见 [Agent 部署说明](AGENT_DEPLOYMENT.md)。
+v0.2.1 / Provider v0.4.2 是历史引导扫码基线。v0.4.4 / Provider v0.6.4 已要求持久任务能力。当前 v0.6.4 / Provider v0.8.2 继续要求 `durable_qa_tasks_v1`，不回退旧接口。新安装入口与状态区分见 [Agent 部署说明](AGENT_DEPLOYMENT.md)。

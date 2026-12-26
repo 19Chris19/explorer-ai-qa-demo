@@ -52,9 +52,9 @@ Vercel 不保存账号池。浏览器不取得 Provider 密钥，也不能访问
 
 ## 交付版本与平台范围
 
-当前稳定配对为网站 [v0.6.3](https://github.com/19Chris19/explorer-ai-qa-demo/releases/tag/v0.6.3) 与 Provider [v0.8.2](https://github.com/19Chris19/ima-qa-web-agent/releases/tag/v0.8.2)。安装须核对实际 Release 附件、`deploy/bundle.env` 与两仓镜像摘要，不能自行组合两个最新版。生产分支与运行版本的核对流程见[配套发布](PAIRED_RELEASES.md)。
+当前稳定配对为网站 [v0.6.4](https://github.com/19Chris19/explorer-ai-qa-demo/releases/tag/v0.6.4) 与 Provider [v0.8.2](https://github.com/19Chris19/ima-qa-web-agent/releases/tag/v0.8.2)。安装须核对实际 Release 附件、`deploy/bundle.env` 与两仓镜像摘要，不能自行组合两个最新版。生产分支与运行版本的核对流程见[配套发布](PAIRED_RELEASES.md)。
 
-M1 Max 从迁移包恢复，在保留登录态、签名、归属和管理兼容界面的基础上受控更新问答代码；运行文件摘要与对应版本分别记录。Release 发布本身不会更新现有运行服务，必须完成排空、备份、更新及上线核对。真实长联网回答与恢复检查见[2026-10-14 配套验收](PAIRED_ACCEPTANCE_20261014.md)。[v0.6.1 发布说明](https://github.com/19Chris19/explorer-ai-qa-demo/releases/tag/v0.6.1)记录了公网快速／深度两轮问答通过。v0.6.3 没有单独的真实问答复验记录。
+M1 Max 从迁移包恢复，在保留登录态、签名、归属和管理兼容界面的基础上受控更新问答代码；运行文件摘要与对应版本分别记录。Release 发布本身不会更新现有运行服务，必须完成排空、备份、更新及上线核对。真实长联网回答与恢复检查见[2026-10-14 配套验收](PAIRED_ACCEPTANCE_20261014.md)。[v0.6.1 发布说明](https://github.com/19Chris19/explorer-ai-qa-demo/releases/tag/v0.6.1)记录了公网快速／深度两轮问答通过。v0.6.4 没有单独的真实问答复验记录。
 
 | 范围 | 已有依据 | 未验收或限制 |
 | --- | --- | --- |
@@ -63,7 +63,7 @@ M1 Max 从迁移包恢复，在保留登录态、签名、归属和管理兼容�
 | Windows / Linux | 有 PowerShell、容器及 SSH 维护入口，已有 ARM64 / AMD64 镜像构建与启动证据 | Windows 真机安装和升级、Linux 远程扫码及真实服务器长期运行未全部验收 |
 | 手机与主站 | 有浏览器尺寸模拟与同域嵌入适配 | 真机软键盘、安全区、主站 Test／正式环境仍待验收 |
 | 文字与媒体 | 文字、Markdown、表格及来源展示已有实现 | 语音按钮仅动画预览，不录音；IMA Web Agent 图片／生图合同未验证 |
-| 任务恢复 | 断开观看可重新订阅原持久任务；本机网站异常退出后的恢复已验证 | v0.6.3 的公网长回答、真实断网、取消和排队缺少完整复验记录；Provider 重启不能恢复已派发的 IMA 生成，可能显示结果不确定，不自动重问 |
+| 任务恢复 | 断开观看可重新订阅原持久任务；本机网站异常退出后的恢复已验证 | v0.6.4 的公网长回答、真实断网、取消和排队缺少完整复验记录；Provider 重启不能恢复已派发的 IMA 生成，可能显示结果不确定，不自动重问 |
 | 长期运维 | 登录启动、异常重启、有限日志、本机健康监测已配置；已做受控重启 | 冷启动、用户未登录、合盖／断电、数日运行、离机告警与完整灾难恢复仍待验收 |
 
 ## 已有服务迁移与登录态

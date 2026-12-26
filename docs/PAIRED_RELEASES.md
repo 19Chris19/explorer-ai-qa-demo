@@ -1,8 +1,8 @@
 # Paired release and production gate
 
-The current stable pair is website **v0.6.3** and Provider **v0.8.2**, as pinned in [`deploy/bundle.env`](../deploy/bundle.env). Verify both stable releases and image manifests before deployment. The website and paired Provider images are public and require no registry login.
+The current stable pair is website **v0.6.4** and Provider **v0.8.2**, as pinned in [`deploy/bundle.env`](../deploy/bundle.env). Verify both stable releases and image manifests before deployment. The website and paired Provider images are public and require no registry login.
 
-The homepage and send-motion changes are recorded in the historical [v0.5.1 release notes](releases/v0.5.1.md), which pair that release with Provider v0.7.0. The [v0.6.1 release notes](https://github.com/19Chris19/explorer-ai-qa-demo/releases/tag/v0.6.1) record two successful public Q&A turns in quick and deep modes. Separate real Q&A verification for v0.6.3 and physical iOS/Android acceptance remain unrecorded.
+The homepage and send-motion changes are recorded in the historical [v0.5.1 release notes](releases/v0.5.1.md), which pair that release with Provider v0.7.0. The [v0.6.1 release notes](https://github.com/19Chris19/explorer-ai-qa-demo/releases/tag/v0.6.1) record two successful public Q&A turns in quick and deep modes. Separate real Q&A verification for v0.6.4 and physical iOS/Android acceptance remain unrecorded.
 
 Release order: Provider candidate, website candidate pinned to that Provider, then the stable pair. A merged PR is not a production deployment. GitHub main remains the integration branch; the website Vercel project tracks `codex/production-stable` for Production. Main and PR deployments remain previews. Move the production branch only to an accepted, immutable stable Release commit after the Provider and BFF have been deployed and verified.
 
@@ -20,4 +20,4 @@ Read-only production verification after cutover:
 node scripts/check-paired-release.mjs --url https://your-website.example/ --manifest /private/path/release-manifest.json
 ```
 
-Download the website manifest from the accepted stable GitHub Release. The check compares both running source revisions and the ten served QA asset hashes listed in the v0.6.3 manifest; it never submits a question or reads history. Separately verify the Vercel production deployment source commit matches the same website revision. A check failure blocks announcing the production release.
+Download the website manifest from the accepted stable GitHub Release. The check compares both running source revisions and the ten served QA asset hashes listed in the v0.6.4 manifest; it never submits a question or reads history. Separately verify the Vercel production deployment source commit matches the same website revision. A check failure blocks announcing the production release.

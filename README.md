@@ -6,7 +6,7 @@
 
 [在线体验](https://explorer-ai-qa-demo.vercel.app/) · [自己部署](#自己部署) · [接入主站](#接入知天下主站) · [最新版本](https://github.com/19Chris19/explorer-ai-qa-demo/releases/latest)
 
-这是一个**示例应用**：展示怎样用 IMApy 和 Provider，把 IMA 知识库做成面向用户的网站。当前版本 **v0.6.3**，配套 **Provider v0.8.2**。
+这是一个**示例应用**：展示怎样用 IMApy 和 Provider，把 IMA 知识库做成面向用户的网站。当前版本 **v0.6.4**，配套 **Provider v0.8.2**。
 
 ## 和 IMApy、Provider 的关系
 
@@ -64,7 +64,7 @@ Provider 正在并入 IMApy，成为它的服务版。并入后的版本还没�
 
 ### Docker 安装
 
-**无需先手工部署两个仓库**，安装工具会取得匹配的 Provider。先检出 `v0.6.3`，再在 Mac 或 Linux 上执行：
+**无需先手工部署两个仓库**，安装工具会取得匹配的 Provider。先检出 `v0.6.4`，再在 Mac 或 Linux 上执行：
 
 ```sh
 sh onboard.sh doctor
@@ -102,7 +102,7 @@ Windows 把 `sh onboard.sh` 换成 `.\onboard.ps1`。
 | 已有验证记录 | 还没有验证 |
 | --- | --- |
 | macOS 上的真实问答与历史恢复 | 新账号从扫码到长期续期的全过程 |
-| v0.6.1 公网快速／深度两轮问答 | v0.6.3 的独立真实问答复验 |
+| v0.6.1 公网快速／深度两轮问答 | v0.6.4 的独立真实问答复验 |
 | ARM64 / AMD64 容器合成测试 | Windows 真机、Linux 服务器全流程 |
 | 桌面与模拟手机的界面测试 | iOS / Android 真机键盘与触控 |
 
