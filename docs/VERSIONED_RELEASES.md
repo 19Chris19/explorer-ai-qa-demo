@@ -2,7 +2,7 @@
 
 ## 当前版本入口
 
-本版本配对网站 v0.5.1 / Provider v0.7.0；安装前核对两仓实际 Release 和镜像附件，见 [v0.5.1 说明](releases/v0.5.1.md)。新安装统一使用 [Agent 引导](AGENT_DEPLOYMENT.md)，默认独立 Provider，不手工拼接两仓或找数字 ID。配套版本以 `deploy/bundle.env` 为准，安装固定实际摘要，正式流水线记录两边镜像与源码。下文 v0.2.0 命令仅为旧版维护参考。
+当前稳定配对为网站 v0.6.3 与 Provider v0.8.2，以 `deploy/bundle.env` 为准。安装前核对两仓稳定 Release 与镜像附件。新安装见 README 的[自己部署](../README.md#自己部署)和 [Agent 引导](AGENT_DEPLOYMENT.md)，默认独立 Provider。安装固定实际摘要，正式流水线记录两边镜像与源码。下文 v0.2.0 命令仅供旧版维护参考。
 
 ## v0.2.0 已发布基线
 
@@ -56,20 +56,20 @@ Release 附件记录版本、源码 SHA、多平台摘要和合成验收范围�
 浮动 tag。首次发布核验私有包可见性、授权拉取和跨架构启动后才发布 Release。
 流水线不使用真实账号，不发 IMA 问题，不代表 Linux 云主机已通过长期运行验收。
 
-## 后续版本与同步
+## 早期版本与当时的同步流程
 
 v0.1.0 是部署收口版本；v0.2.0 是已获 4318 用户验收的主站外壳和同域适配
 版本，两版可以分别回退。主站素材及窄屏差异见 `MAIN_SITE_ASSETS.md`，
 接入和环境配置见 `MAIN_SITE_ADAPTER.md`；真实主站 Test/production 接入仍
 需团队源码与独立验收，不以演示验收代替。
 
-私有 PR/CI 合入 main 后，同一固定提交更新 Air 4317 和 Docker 4417。
+当时私有 PR/CI 合入 main 后，同一固定提交更新 Air 4317 和 Docker 4417。
 Air 未登录私有 GHCR 时，可由该发布提交本机构建 Docker 镜像并记录本地
 image ID 与 revision；不能声称它具有未拉取的注册表摘要。不得为省略登录
-而将私有镜像公开。Vercel 页面来自 Air 4317，本版新增素材的转发白名单也
+而将私有镜像公开。当时 Vercel 页面来自 Air 4317，旧版新增素材的转发白名单也
 必须通过预览部署并更新转发层。Provider 通用内置页由其独立 v0.6.4 稳定版本
 承担，不搬入品牌外壳或题库。
 
 ## 历史版本与当前任务协议
 
-v0.2.1 / Provider v0.4.2 是历史引导扫码基线。当前 v0.4.4 / Provider v0.6.4 要求持久任务能力，不回退旧接口；历史记录不是本次镜像或公网验收证据。新安装入口与状态区分见 [Agent 部署说明](AGENT_DEPLOYMENT.md)。
+v0.2.1 / Provider v0.4.2 是历史引导扫码基线。v0.4.4 / Provider v0.6.4 已要求持久任务能力。当前 v0.6.3 / Provider v0.8.2 继续要求 `durable_qa_tasks_v1`，不回退旧接口。新安装入口与状态区分见 [Agent 部署说明](AGENT_DEPLOYMENT.md)。
