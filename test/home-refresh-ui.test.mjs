@@ -56,17 +56,25 @@ test('header and menu theme switches share the same saved preference', async () 
 });
 
 test('a page opened while the service is away recovers without a reload', async () => {
-  let online = false;
-  const ui = await openUi({ fetchImpl: url => url === '/api/qa/health' && !online
-    ? { ok: false, json: async () => ({ connected: false }) } : undefined });
+  let online = false, catalogReads = 0;
+  const ui = await openUi({ fetchImpl: url => {
+    if (url.startsWith('/api/qa/chat-capabilities')) {
+      catalogReads += 1;
+      if (!online) return { ok: false, status: 503, json: async () => ({}) };
+    }
+    return url === '/api/qa/health' && !online ? { ok: false, json: async () => ({ connected: false }) } : undefined;
+  } });
   try {
     const { document, window } = ui;
     const note = document.querySelector('#composerAccessNote');
     assert.match(note.textContent, /暂时连不上/u);
+    for (let i = 0; i < 100 && catalogReads < 2; i++) await new Promise(resolve => setTimeout(resolve, 5));
+    assert.equal(catalogReads, 2);
     online = true;
     window.dispatchEvent(new window.Event('online'));
     for (let i = 0; i < 100 && !note.hidden; i++) await new Promise(resolve => setTimeout(resolve, 5));
     assert.equal(note.hidden, true);
     assert.equal(document.querySelector('#menuConnection').textContent, '可以提问');
+    assert.equal(catalogReads, 3);
   } finally { ui.close(); }
 });

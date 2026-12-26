@@ -42,8 +42,12 @@ const suggestionList = document.querySelector('#suggestionList');
 const suggestionMotion = { expand: 520, flight: 620, settle: 420 };
 const webSearchButton = document.querySelector('#webSearchButton');
 const modelPicker = globalThis.ChatModelPicker.create({mount:document.querySelector('.composer-tools'),
-  load: id => api(sitePath('/api/qa/chat-capabilities') + (id ? '?conversationId=' + encodeURIComponent(id) : ''),
-    { signal: AbortSignal.timeout(15000) }),
+  load: async id => {
+    const read = () => api(sitePath('/api/qa/chat-capabilities') + (id ? '?conversationId=' + encodeURIComponent(id) : ''),
+      { signal: AbortSignal.timeout(15000) });
+    // Without a catalog no question can be sent, so one dropped read is retried.
+    try { return await read(); } catch { return read(); }
+  },
   notice: text => status(text, true), webRequested: () => state.webRequested});
 
 const webIntentLabel = document.querySelector('#webIntentLabel');
@@ -398,6 +402,7 @@ async function init() {
 }
 
 async function checkHealth() {
+  const wasAway = !['ready', 'checking'].includes(state.access);
   try {
     const response = await fetch(sitePath('/api/qa/health'));
     const data = await response.json();
@@ -423,6 +428,7 @@ async function checkHealth() {
   accessNote.textContent = ['ready', 'checking'].includes(state.access) ? '' : t(state.access);
   accessNote.hidden = !accessNote.textContent;
   updateSendButton();
+  if (wasAway && state.access === 'ready') void modelPicker.refresh(state.conversationId, true);
   clearTimeout(healthTimer);
   if (state.access !== 'ready' && !pageHidden) healthTimer = window.setTimeout(recheckHealth, 15000);
 }
