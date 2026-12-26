@@ -6,7 +6,19 @@
 
 [在线体验](https://explorer-ai-qa-demo.vercel.app/) · [自己部署](#自己部署) · [接入主站](#接入知天下主站) · [最新版本](https://github.com/19Chris19/explorer-ai-qa-demo/releases/latest)
 
-当前版本 **v0.6.3**，配套 **Provider v0.8.2**。这个仓库是网站部分：问答页面和它的服务端。登录 IMA、管理账号和执行问答由独立的 [IMA QA Web Agent（Provider A）](https://github.com/19Chris19/ima-qa-web-agent) 负责。
+这是一个**示例应用**：展示怎样用 IMApy 和 Provider，把 IMA 知识库做成面向用户的网站。当前版本 **v0.6.3**，配套 **Provider v0.8.2**。
+
+## 和 IMApy、Provider 的关系
+
+| 项目 | 负责什么 |
+| --- | --- |
+| [IMApy](https://github.com/19Chris19/IMApy) | 底层内核：和 IMA 通信、解析回答与引用 |
+| [Provider A](https://github.com/19Chris19/ima-qa-web-agent) | 问答服务：内置固定版本的 IMApy 内核，管理账号、排队和任务，对外提供接口 |
+| **本仓库** | 示例网站：问答页面和它的服务端，只调用 Provider 的接口 |
+
+想在自己的代码里直接使用 IMA，看 IMApy；想给自己的网站或机器人接一个问答服务，看 Provider；想看成品长什么样，或照着改一个网站，用这个仓库。
+
+Provider 正在并入 IMApy，成为它的服务版。并入后的版本还没有做过真实验收，所以本仓库目前仍固定使用独立发布的 Provider v0.8.2。
 
 ## 能做什么
 
