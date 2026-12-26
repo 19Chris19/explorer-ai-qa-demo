@@ -46,5 +46,5 @@ export function releaseManifest(bundle, { revision, digest, providerDigest, prov
     providerImage: 'ghcr.io/19chris19/ima-qa-web-agent', providerDigest, providerRevision,
     taskRecordFormat: 'jsonl_v2', providerContract: 'knowledge_agent_keyed_sse_v1', topology: 'dedicated-provider',
     acceptance: 'synthetic startup; no real IMA question', realQaVerified: false,
-    visibility: 'private; authorized registry login required' };
+    visibility: 'public; no registry login required' };
 }

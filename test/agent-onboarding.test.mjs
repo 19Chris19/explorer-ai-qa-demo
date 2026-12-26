@@ -101,3 +101,24 @@ test('a helper setup failure creates no website credentials and can be retried',
     assert.equal(existsSync(join(root, '.docker-lab/provider.env')), false);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
+
+test('a failed image pull stops onboarding before configuration without attempting a login', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'website-pull-failure-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const commands = [];
+  const providerImage = 'synthetic/provider:reviewed';
+  const deps = {
+    env: { PROVIDER_IMAGE: providerImage, EXPLORER_IMAGE: 'synthetic/website:reviewed' },
+    tools: { guided: async () => {}, resolveGuidedTarget: () => assert.fail('must not resolve target') },
+    docker: async args => {
+      commands.push(args);
+      if (['image', 'pull'].includes(args[0])) throw Error('synthetic_image_unavailable');
+      return '';
+    },
+    freePort: async () => {},
+  };
+  await assert.rejects(onboard(root, 'init', [], deps), /image_pull_failed/);
+  assert.deepEqual(commands.slice(-2), [['image', 'inspect', providerImage], ['pull', providerImage]]);
+  assert.ok(!commands.some(([command]) => command === 'login'));
+  assert.equal(existsSync(join(root, '.docker-lab')), false);
+});

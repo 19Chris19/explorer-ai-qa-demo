@@ -37,7 +37,7 @@ Provider A 是通用知识库问答服务；知天下是调用它的网站产品
 ## 当前稳定发布配套
 
 `deploy/bundle.env` 固定网站 v0.6.3 与 Provider v0.8.2，要求 `durable_qa_tasks_v1`。
-安装前核对两仓稳定 Release 与镜像清单。2026-12-25 检查时，Provider v0.8.2 镜像可匿名拉取，网站镜像的匿名令牌请求返回 401，仍需授权。
+安装前核对两仓稳定 Release 与镜像清单。网站与配套 Provider 镜像公开，无需登录 GHCR。
 
 ## 历史配套（2026-10-14）
 
