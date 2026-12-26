@@ -108,6 +108,21 @@ test('concurrent first requests in two preview tabs use one browser cookie', asy
   assert.equal(created, 1);
 });
 
+test('an older host without the session marker stops queueing after its first identity response', async () => {
+  let active = 0, peak = 0;
+  const browser = { location: new URL('https://preview.invalid/'), navigator: {}, async fetch() {
+    peak = Math.max(peak, ++active);
+    await new Promise(resolve => setImmediate(resolve));
+    active -= 1;
+    return new Response('{}');
+  } };
+  installPreviewSession(browser);
+  await Promise.all([browser.fetch('/api/qa/health'), browser.fetch('/api/qa/conversations')]);
+  assert.equal(peak, 1);
+  await Promise.all([browser.fetch('/api/qa/health'), browser.fetch('/api/qa/tasks?conversationId=a')]);
+  assert.equal(peak, 2);
+});
+
 test('built preview loads its UI and shows service unavailable when the tunnel is offline', async t => {
   const output = temporary(t);
   buildPreview(output);

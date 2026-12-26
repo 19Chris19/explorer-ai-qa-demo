@@ -6,7 +6,7 @@
 
 [在线体验](https://explorer-ai-qa-demo.vercel.app/) · [自己部署](#自己部署) · [接入主站](#接入知天下主站) · [最新版本](https://github.com/19Chris19/explorer-ai-qa-demo/releases/latest)
 
-这是一个**示例应用**：展示怎样用 IMApy 和 Provider，把 IMA 知识库做成面向用户的网站。当前版本 **v0.6.3**，配套 **Provider v0.8.2**。
+这是一个**示例应用**：展示怎样用 IMApy 和 Provider，把 IMA 知识库做成面向用户的网站。当前版本 **v0.6.4**，配套 **Provider v0.8.2**。
 
 ## 和 IMApy、Provider 的关系
 
@@ -56,15 +56,15 @@ Provider 正在并入 IMApy，成为它的服务版。并入后的版本还没�
 | 方式 | 现在能用吗 |
 | --- | --- |
 | 在线体验 | 可以打开；依赖维护者自己的电脑和网络，不保证全天可用 |
-| 完整独立部署 | 需要先获得网站镜像的拉取权限，并用自己的 IMA 账号扫码 |
+| 完整独立部署 | 镜像公开，无需登录 GHCR。用自己的 IMA 账号扫码 |
 | 只部署网站，借用共享 Provider | **共享服务暂未开放** |
 | 用 Node 运行，或接已有的 Provider | 适合开发者，见[高级部署](docs/ADVANCED_DEPLOYMENT.md) |
 
-> **镜像权限**：2026-12-25 检查时，Provider v0.8.2 镜像可以公开拉取，网站镜像仍需授权（匿名请求返回 401）。没有权限时，下面的 Docker 安装会停在拉取镜像这一步。
+> **镜像权限**：网站和配套 Provider 镜像公开，无需登录 GHCR。
 
 ### Docker 安装
 
-**无需先手工部署两个仓库**，安装工具会取得匹配的 Provider。先检出 `v0.6.3`，再在 Mac 或 Linux 上执行：
+**无需先手工部署两个仓库**，安装工具会取得匹配的 Provider。先检出 `v0.6.4`，再在 Mac 或 Linux 上执行：
 
 ```sh
 sh onboard.sh doctor
@@ -102,7 +102,7 @@ Windows 把 `sh onboard.sh` 换成 `.\onboard.ps1`。
 | 已有验证记录 | 还没有验证 |
 | --- | --- |
 | macOS 上的真实问答与历史恢复 | 新账号从扫码到长期续期的全过程 |
-| v0.6.1 公网快速／深度两轮问答 | v0.6.3 的独立真实问答复验 |
+| v0.6.1 公网快速／深度两轮问答 | v0.6.4 的独立真实问答复验 |
 | ARM64 / AMD64 容器合成测试 | Windows 真机、Linux 服务器全流程 |
 | 桌面与模拟手机的界面测试 | iOS / Android 真机键盘与触控 |
 

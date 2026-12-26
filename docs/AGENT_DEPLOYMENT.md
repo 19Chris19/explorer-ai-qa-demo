@@ -2,7 +2,7 @@
 
 ## 当前稳定版本与任务协议
 
-本版本固定网站 **v0.6.3** 与 Provider **v0.8.2** 的
+本版本固定网站 **v0.6.4** 与 Provider **v0.8.2** 的
 `durable_qa_tasks_v1` 配对。Agent 先核对 GitHub 非预发布 Release 及附件；若
 尚未发布，停止本次目标安装，不把 main 当作已发布版本。
 本版本命令从 `deploy/bundle.env` 读取稳定配对，旧 RC tag 保留为历史测试版。
@@ -20,14 +20,14 @@
 账号或运行数据。历史本机迁移记录不等于新部署已迁移或已完成真实问答。
 [维护排空](MAINTENANCE_DRAIN.md)需逐实例配置，不自动修改现有安装。
 
-**本版本固定 v0.6.3 / Provider v0.8.2。** 两仓须有对应稳定 Release 和镜像清单，不能部署浮动 main。已有安装不会自动更新。Agent 必须核对配套版本、镜像权限及各平台尚未验收项。
+**本版本固定 v0.6.4 / Provider v0.8.2。** 两仓须有对应稳定 Release 和镜像清单，不能部署浮动 main。已有安装不会自动更新。Agent 必须核对配套版本、镜像权限及各平台尚未验收项。
 
 ```text
 浏览器 → 同源 Nginx → 知天下 BFF → 私有容器网络 Provider A → IMA
 维护电脑 → 专用 Chromium / SSH 隧道 → Provider 管理接口 → 服务端加密账号库
 ```
 
-知天下不保存第二份 IMA 登录实现。统一工具由公开 Provider 仓库交付；本仓库只负责网站配置、私有镜像和知识库预设。扫码和授权必须由人完成。
+知天下不保存第二份 IMA 登录实现。统一工具由公开 Provider 仓库交付；本仓库只负责网站配置、公开镜像和知识库预设。扫码和授权必须由人完成。
 
 默认从本仓库一次部署独立双服务，不依赖 Air 或已有机器人。配套 tag 来自 `deploy/bundle.env`，安装记录固定实际镜像摘要与源码；候选必须显式指定审查过的 Provider 源码与两边镜像。详见 [部署模型](DEPLOYMENT_MODEL.md)。只有明确选择 [高级接入](ADVANCED_DEPLOYMENT.md) 时才共用既有 Provider。
 
@@ -39,12 +39,11 @@
 
 ## 新安装
 
-本仓库源码公开。2026-12-25 检查时，Provider v0.8.2 镜像可匿名拉取。网站 v0.6.3 镜像的匿名令牌请求返回 401，仍需授权。认证通过 GitHub/Docker 的安全流程完成，不把访问令牌交给聊天记录。Git、Docker/Compose 和系统授权须先就绪。
+本仓库源码公开。网站与配套 Provider 镜像公开，无需登录 GHCR。Git、Docker/Compose 和系统授权须先就绪。
 
-先由维护者确认部署身份有权拉取网站镜像，再运行初始化。遇到 401/403 停止，
-不能改用未知镜像或复制 Air 配置绕过。安装器不会替用户授予注册表权限。
+拉取失败时，先检查网络、镜像版本和包可见性。遇到访问拒绝时联系维护者，不改用未知镜像。
 
-先按 README 的[自己部署](../README.md#自己部署)检出 `v0.6.3`，再运行 Mac/Linux 命令：
+先按 README 的[自己部署](../README.md#自己部署)检出 `v0.6.4`，再运行 Mac/Linux 命令：
 
 ```sh
 sh onboard.sh doctor
@@ -65,7 +64,7 @@ Shell/PowerShell 包装自动取得固定 Provider tag 的源码，引导器下�
 发布模式读取本仓库 `deploy/bundle.env` 的 Provider tag，从公开 Provider 仓库取得工具。
 本版本默认镜像为
 `ghcr.io/19chris19/ima-qa-web-agent:v0.8.2` 与
-`ghcr.io/19chris19/explorer-ai-qa-demo:v0.6.3`；不跟随 main/latest。
+`ghcr.io/19chris19/explorer-ai-qa-demo:v0.6.4`；不跟随 main/latest。
 执行缓存工具前核对 origin、tag 对应提交与干净工作树；不匹配时停止，不能删除
 旧安装数据来修复缓存。显式镜像覆盖也必须通过配套版本标签校验，随后记录摘要。
 版本标签是配套检查，不是签名或来源认证，候选源码与镜像仍须人工审查。

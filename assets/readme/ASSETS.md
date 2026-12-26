@@ -1,6 +1,6 @@
 # README asset provenance
 
-Diagrams updated 2026-12-25 for website v0.6.3 / Provider v0.8.2.
+Diagrams updated 2026-12-25 for website v0.6.4 / Provider v0.8.2.
 Screenshots remain from 2026-10-15, frontend source revision
 `478e46d3d081cced90cedf1f2f1e3d392d8525a8`; they predate the model picker.
 

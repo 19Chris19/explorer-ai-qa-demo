@@ -1,4 +1,4 @@
-name: Private versioned container images
+name: Public versioned container images
 
 on:
   push:
@@ -116,13 +116,26 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ inputs.version || github.ref_name }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: Require public GHCR package visibility
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          visibility=$(gh api "users/$GITHUB_REPOSITORY_OWNER/packages/container/${GITHUB_REPOSITORY#*/}" --jq .visibility)
+          if [ "$visibility" != public ]; then
+            echo "::error::The website GHCR package must be public."
+            exit 1
+          fi
+      - name: Verify anonymous GHCR manifest pull by digest
+        env:
+          DIGEST: ${{ needs.publish.outputs.digest }}
+        run: env -i PATH="$PATH" node scripts/check-public-image.mjs "ghcr.io/${GITHUB_REPOSITORY,,}@$DIGEST"
       - name: Record accepted immutable image
         env:
           DIGEST: ${{ needs.publish.outputs.digest }}
-          VERSION: ${{ inputs.version || github.ref_name }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          test "$(gh api "users/$GITHUB_REPOSITORY_OWNER/packages/container/${GITHUB_REPOSITORY#*/}" --jq .visibility)" = private
           export IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
           export REVISION="$(git rev-parse HEAD)"
           PROVIDER_TAG=$(node --input-type=module -e 'import {readBundle} from "./deploy/bundle.mjs"; console.log(readBundle().PROVIDER_TAG)')

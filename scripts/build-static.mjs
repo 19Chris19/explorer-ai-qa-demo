@@ -54,7 +54,9 @@ export function installPreviewSession(browser) {
 
     const request = async () => {
       const response = await fetch(input, options);
-      if (response.headers.get('X-Preview-Session') === 'established') established = true;
+      // Hosts before v0.6.4 send no marker, but every route except health issues the visitor cookie.
+      if (response.headers.get('X-Preview-Session') === 'established'
+        || response.ok && url.pathname !== '/api/qa/health') established = true;
       return response;
     };
     // The browser applies Set-Cookie before fetch resolves. Locks also cover another tab

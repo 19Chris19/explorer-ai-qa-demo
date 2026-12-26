@@ -12,11 +12,10 @@ Air → M1 Max 的完整恢复及未验收项见[2026-10-12 迁移记录](HOST_M
 
 在独立网站仓库根目录，需要 Node 20+，推荐 Node 22。先审查既有 Provider 的合同、权限和容量，再配置网站；不要因为本机 3117 存在就自动接入。
 
-当前稳定配对为网站 v0.6.3 与 Provider v0.8.2，以 `deploy/bundle.env` 为准。
+当前稳定配对为网站 v0.6.4 与 Provider v0.8.2，以 `deploy/bundle.env` 为准。
 配套要求 `durable_qa_tasks_v1`，不能自动降级到旧版直连 SSE。下面的 Node 命令只启动网站，
 接入既有 Provider 前须取得授权。新安装见 README 的[自己部署](../README.md#自己部署)。
-网站源码公开。2026-12-25 检查时，Provider v0.8.2 镜像可匿名拉取，
-网站镜像的匿名令牌请求返回 401，Docker 安装仍需网站镜像授权。
+网站源码公开。网站与配套 Provider 镜像公开，无需登录 GHCR。
 
 ```sh
 npm ci

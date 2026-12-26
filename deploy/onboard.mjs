@@ -122,7 +122,9 @@ export async function onboard(root, command, args, dependencies = {}) {
     await (dependencies.freePort || freePort)(options.webPort); await (dependencies.freePort || freePort)(options.providerPort);
     for (const image of images) {
       if (!/^[a-z0-9][a-z0-9./:_@-]+$/.test(image)) throw Error('invalid_image');
-      if (!await execute(['image', 'inspect', image], true).catch(() => '')) await execute(['pull', image]);
+      if (await execute(['image', 'inspect', image], true).catch(() => '')) continue;
+      try { await execute(['pull', image]); }
+      catch { throw Error('image_pull_failed'); }
     }
     const inspected = JSON.parse(await execute(['image', 'inspect', ...images], true));
     verifyBundleImages(bundle, inspected);
@@ -167,7 +169,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
   onboard(root, process.argv[2] || 'doctor', process.argv.slice(3)).catch(error => {
     const code = /^[a-z_]+$/.test(error.message || '') ? error.message : 'onboarding_blocked';
-    console.error(JSON.stringify({ stage: 'blocked', code, credentialsPrinted: false, next: 'Read docs/AGENT_DEPLOYMENT.md; do not reinitialize existing data.' }));
+    console.error(JSON.stringify({ stage: 'blocked', code, credentialsPrinted: false, next: code === 'image_pull_failed'
+      ? 'Check Docker, network access, the image version and registry visibility. Released GHCR images require no login.'
+      : 'Read docs/AGENT_DEPLOYMENT.md; do not reinitialize existing data.' }));
     process.exitCode = 1;
   });
 }

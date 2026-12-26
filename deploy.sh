@@ -30,6 +30,13 @@ compose() (
   docker compose -p "$project" --env-file .docker-lab/release.env -f compose.linux.yaml "$@"
 )
 
+pull_image() {
+  docker pull "$1" || {
+    echo 'Image pull failed. Check Docker, network access, the image reference and registry visibility. Released GHCR images require no login.' >&2
+    return 1
+  }
+}
+
 command=${1:-help}
 if [ "$#" -gt 0 ]; then shift; fi
 case "$command" in
@@ -63,8 +70,8 @@ case "$command" in
       test -z "$collision" || { echo 'existing_compose_project_protected' >&2; exit 1; }
     done
     mkdir -p .docker-lab
-    docker image inspect "$provider" >/dev/null 2>&1 || docker pull "$provider"
-    docker image inspect "$website" >/dev/null 2>&1 || docker pull "$website"
+    docker image inspect "$provider" >/dev/null 2>&1 || pull_image "$provider"
+    docker image inspect "$website" >/dev/null 2>&1 || pull_image "$website"
     docker image inspect "$provider" "$website" | docker run --rm -i \
       --user "$(id -u):$(id -g)" --network none \
       -v "$PWD/.docker-lab:/workspace/.docker-lab" -w /workspace \
@@ -98,7 +105,7 @@ case "$command" in
     digest=${image##*@sha256:}
     test "${#digest}" -eq 64 || exit 1
     case "$digest" in *[!a-f0-9]*) exit 1 ;; esac
-    docker pull "$image"
+    pull_image "$image"
     sh "$0" backup
     revision=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")
     test "${#revision}" -eq 40 || exit 1
