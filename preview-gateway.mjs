@@ -5,22 +5,7 @@ import { pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
 import { PREVIEW_IMAGE_TYPES, readPreviewBody } from './source-preview.mjs';
 
-const assets = new Set([
-  '/', '/styles.css', '/chat.css', '/chat-presentation.js', '/chat-presentation.css', '/chat-controls.js', '/chat-controls.css', '/icons.svg', '/brand-orbit.png',
-  '/questions.json', '/question-rotation.mjs', '/source-evidence.mjs',
-  '/turn-lifecycle.mjs', '/prompt-sparks.mjs', '/answer-process.mjs',
-  '/message-shape.mjs', '/composer-shape.mjs', '/composer-controls.mjs', '/send-motion.mjs',
-  '/answer-copy.mjs',
-  '/selection-copy.mjs',
-  '/task-stream.mjs',
-  '/host-bridge.mjs',
-  '/main-shell.css', '/site/logo.png', '/site/dm-sans-latin.woff2',
-  ...['compass-3-line', 'chat-3-line', 'shapes-line', 'cpu-line', 'cloud-line', 'trophy-line', 'clapperboard-line', 'graduation-cap-line', 'information-line'].map(icon => `/site/${icon}.svg`),
-  '/model-picker.js', '/model-picker.css', '/app.js', '/answer-markdown.js', '/vendor/marked.umd.js', '/vendor/purify.min.js',
-]);
-
 export function allowedPreviewRoute(path, method) {
-  if (assets.has(path)) return method === 'GET' || method === 'HEAD';
   if (path === '/api/qa/chat-capabilities') return method === 'GET';
   if (path === '/api/qa/health') return method === 'GET';
   if (['/api/qa/source-preview', '/api/qa/source-preview/image'].includes(path)) return method === 'GET';
@@ -96,7 +81,7 @@ export function createPreviewGateway({ key, bffUrl, fetchImpl = fetch }) {
         if (image ? !PREVIEW_IMAGE_TYPES.includes(type) : type !== 'application/json') { await upstream.body?.cancel(); throw new Error('preview_type'); }
         previewBody = await readPreviewBody(upstream, image ? 512 * 1024 : 4096);
       }
-      for (const name of ['content-type', 'content-security-policy', 'set-cookie', 'x-frame-options', 'referrer-policy', 'x-accel-buffering', 'retry-after']) {
+      for (const name of ['content-type', 'content-security-policy', 'set-cookie', 'x-frame-options', 'referrer-policy', 'x-preview-session', 'x-accel-buffering', 'retry-after']) {
         const value = upstream.headers.get(name);
         if (value) res.setHeader(name, value);
       }

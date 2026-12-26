@@ -9,11 +9,13 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { embedUrl } from '../public/host-bridge.mjs';
 import { allowedPreviewRoute } from '../preview-gateway.mjs';
+import { publicStaticFiles } from '../public-static-files.mjs';
 import { createSyntheticTaskProvider } from '../test-support/synthetic-task-provider.mjs';
 
 // The only upstream is this in-memory fixture. No IMA client or private config.
 const prefix = process.argv[2] || '/qa-app';
 const frameUrl = embedUrl(prefix);
+const assets = publicStaticFiles(fileURLToPath(new URL('../dist/', import.meta.url)));
 const fixture = createSyntheticTaskProvider();
 fixture.listen(0, '127.0.0.1'); await once(fixture, 'listening');
 const probe = createServer(); probe.listen(0, '127.0.0.1'); await once(probe, 'listening');
@@ -39,14 +41,16 @@ const host = createServer(async (req, res) => {
   if (path === '/host-test.css') { res.setHeader('Content-Type', 'text/css'); return res.end('body{margin:0;font-family:system-ui}header{height:64px;display:flex;align-items:center;gap:12px;padding:0 16px;box-sizing:border-box}button{padding:8px}iframe{display:block;width:100%;height:calc(100dvh - 64px);border:0}'); }
   if (path === '/host-test.js') { res.setHeader('Content-Type', 'text/javascript'); return res.end(readFileSync(new URL('./preview-synthetic-host-ui.js', import.meta.url))); }
   const route = prefix === '/' ? path : path.startsWith(`${prefix}/`) ? path.slice(prefix.length) : '';
-  if (!route || !allowedPreviewRoute(route, req.method)) { res.writeHead(404); return res.end(); }
+  const asset = assets.has(route) && ['GET', 'HEAD'].includes(req.method);
+  if (!asset && !allowedPreviewRoute(route, req.method)) { res.writeHead(404); return res.end(); }
   const abort = new AbortController(); res.on('close', () => { if (!res.writableEnded) abort.abort(); });
   try {
     const headers = { host: `127.0.0.1:${port}`, ...(req.headers.cookie ? { cookie: req.headers.cookie } : {}),
+      ...(req.headers['if-none-match'] ? { 'if-none-match': req.headers['if-none-match'] } : {}),
       ...(req.headers['content-type'] ? { 'content-type': req.headers['content-type'] } : {}) };
     const upstream = await fetch(`http://127.0.0.1:${port}${req.url}`, { method: req.method, headers, signal: abort.signal,
       ...(req.method === 'POST' ? { body: req, duplex: 'half' } : {}) });
-    for (const name of ['content-type', 'content-security-policy', 'set-cookie', 'cache-control']) {
+    for (const name of ['content-type', 'content-security-policy', 'set-cookie', 'cache-control', 'etag']) {
       const value = upstream.headers.get(name); if (value) res.setHeader(name, value);
     }
     res.writeHead(upstream.status); if (upstream.body) await pipeline(Readable.fromWeb(upstream.body), res); else res.end();

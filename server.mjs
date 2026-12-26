@@ -2,7 +2,7 @@ import { normalizeModelSelection } from './model-selection.mjs';
 import chatPresentation from './chat-presentation.cjs';
 import { qaAdmissionConfig } from './qa-admission-config.mjs';
 import { createServer } from 'node:http';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,6 +16,7 @@ import { loadHistoryArchive } from './history-archive.mjs';
 import { MaintenanceGate } from './maintenance-gate.mjs';
 import { cancelTaskAttempt, followTask, lookupSubmittedTask, recoverSubmittedTask, relayTaskEvents, taskTerminalError, terminalTask } from './durable-task-bridge.mjs';
 import { TaskWatchStore } from './task-watch-store.mjs';
+import { publicStaticFiles } from './public-static-files.mjs';
 import { createStaticResponder } from './static-assets.mjs';
 import { relaySourcePreview } from './source-preview.mjs';
 
@@ -56,47 +57,9 @@ if (maintenance.enabled) {
   process.once('SIGINT', () => process.exit(0));
 }
 let lastRealSuccessAt = '';
-const vendorFile = (bundled, dependency) => existsSync(join(root, bundled)) ? bundled : dependency;
-const staticFiles = new Map([
-  ['/', ['public/index.html', 'text/html; charset=utf-8']],
-  ['/admin', ['public/admin.html', 'text/html; charset=utf-8']],
-  ['/styles.css', ['public/styles.css', 'text/css; charset=utf-8']],
-  ['/chat-presentation.js', ['public/chat-presentation.js', 'text/javascript; charset=utf-8']],
-  ['/chat-presentation.css', ['public/chat-presentation.css', 'text/css; charset=utf-8']],
-  ['/chat-controls.js', ['public/chat-controls.js', 'text/javascript; charset=utf-8']],
-  ['/chat-controls.css', ['public/chat-controls.css', 'text/css; charset=utf-8']],
-  ['/chat.css', ['public/chat.css', 'text/css; charset=utf-8']],
-  ['/main-shell.css', ['public/main-shell.css', 'text/css; charset=utf-8']],
-  ['/site/logo.png', ['public/site/logo.png', 'image/png']],
-  ['/site/dm-sans-latin.woff2', ['public/site/dm-sans-latin.woff2', 'font/woff2']],
-  ['/icons.svg', ['public/icons.svg', 'image/svg+xml']],
-  ['/brand-orbit.png', ['public/brand-orbit.png', 'image/png']],
-  ['/questions.json', ['public/questions.json', 'application/json; charset=utf-8']],
-  ['/question-rotation.mjs', ['question-rotation.mjs', 'text/javascript; charset=utf-8']],
-  ['/source-evidence.mjs', ['source-evidence.mjs', 'text/javascript; charset=utf-8']],
-  ['/turn-lifecycle.mjs', ['public/turn-lifecycle.mjs', 'text/javascript; charset=utf-8']],
-  ['/answer-process.mjs', ['public/answer-process.mjs', 'text/javascript; charset=utf-8']],
-  ['/prompt-sparks.mjs', ['public/prompt-sparks.mjs', 'text/javascript; charset=utf-8']],
-  ['/message-shape.mjs', ['public/message-shape.mjs', 'text/javascript; charset=utf-8']],
-  ['/composer-shape.mjs', ['public/composer-shape.mjs', 'text/javascript; charset=utf-8']],
-  ['/send-motion.mjs', ['public/send-motion.mjs', 'text/javascript; charset=utf-8']],
-  ['/composer-controls.mjs', ['public/composer-controls.mjs', 'text/javascript; charset=utf-8']],
-  ['/answer-copy.mjs', ['public/answer-copy.mjs', 'text/javascript; charset=utf-8']],
-  ['/selection-copy.mjs', ['public/selection-copy.mjs', 'text/javascript; charset=utf-8']],
-  ['/host-bridge.mjs', ['public/host-bridge.mjs', 'text/javascript; charset=utf-8']],
-  ['/model-picker.js', ['public/model-picker.js', 'text/javascript; charset=utf-8']],
-  ['/model-picker.css', ['public/model-picker.css', 'text/css; charset=utf-8']],
-  ['/app.js', ['public/app.js', 'text/javascript; charset=utf-8']],
-  ['/task-stream.mjs', ['public/task-stream.mjs', 'text/javascript; charset=utf-8']],
-  ['/answer-markdown.js', ['public/answer-markdown.js', 'text/javascript; charset=utf-8']],
-  ['/vendor/marked.umd.js', [vendorFile('public/vendor/marked.umd.js', 'node_modules/marked/lib/marked.umd.js'), 'text/javascript; charset=utf-8']],
-  ['/vendor/purify.min.js', [vendorFile('public/vendor/purify.min.js', 'node_modules/dompurify/dist/purify.min.js'), 'text/javascript; charset=utf-8']],
-  ['/admin.js', ['public/admin.js', 'text/javascript; charset=utf-8']],
-]);
-
-for (const icon of ['compass-3-line', 'chat-3-line', 'shapes-line', 'cpu-line', 'cloud-line', 'trophy-line', 'clapperboard-line', 'graduation-cap-line', 'information-line']) {
-  staticFiles.set(`/site/${icon}.svg`, [`public/site/${icon}.svg`, 'image/svg+xml']);
-}
+const staticFiles = publicStaticFiles(root);
+staticFiles.set('/admin', ['public/admin.html', 'text/html; charset=utf-8']);
+staticFiles.set('/admin.js', ['public/admin.js', 'text/javascript; charset=utf-8']);
 
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid PORT');
 if (!['127.0.0.1', '0.0.0.0'].includes(listenHost)) throw new Error('Invalid DEMO_LISTEN_HOST');
@@ -120,13 +83,16 @@ const server = createServer(async (req, res) => {
     if (['GET', 'HEAD'].includes(req.method) && staticFiles.has(pathname)) {
       const [file, type] = staticFiles.get(pathname);
       if (pathname === '/') {
-        res.writeHead(200, { 'Content-Type': type });
-        let html = readFileSync(join(root, file), 'utf8');
-        if (disableAdmin) html = html.replace(/<a class="admin-link"[^>]*>.*?<\/a>/su, '');
-        if (embedded) html = html.replace('class="app-page"', 'class="app-page qa-embedded"');
-        if (assetPrefix) html = html.replaceAll('href="/', `href="${assetPrefix}/`).replaceAll('src="/', `src="${assetPrefix}/`);
-        res.end(req.method === 'HEAD' ? undefined : html.replace('name="qa-asset-prefix" content=""', `name="qa-asset-prefix" content="${assetPrefix}"`)
-          .replace('name="qa-storage-namespace" content=""', `name="qa-storage-namespace" content="${storageNamespace(paths)}"`));
+        serveStatic(req, res, file, type, {
+          variant: embedded ? 'embedded' : 'page',
+          transform: html => {
+            if (disableAdmin) html = html.replace(/<a class="admin-link"[^>]*>.*?<\/a>/su, '');
+            if (embedded) html = html.replace('class="app-page"', 'class="app-page qa-embedded"');
+            if (assetPrefix) html = html.replaceAll('href="/', `href="${assetPrefix}/`).replaceAll('src="/', `src="${assetPrefix}/`);
+            return html.replace('name="qa-asset-prefix" content=""', `name="qa-asset-prefix" content="${assetPrefix}"`)
+              .replace('name="qa-storage-namespace" content=""', `name="qa-storage-namespace" content="${storageNamespace(paths)}"`);
+          },
+        });
       } else if (pathname === '/admin') {
         res.writeHead(200, { 'Content-Type': type });
         res.end(req.method === 'HEAD' ? undefined : readFileSync(join(root, file)));
@@ -140,6 +106,7 @@ const server = createServer(async (req, res) => {
       sendJson(res,response.status,await response.json());return;
     }
     if (pathname === '/api/qa/health' && req.method === 'GET') {
+      if (isPreview(req)) getClientId(req, res);
       await health(res);
       return;
     }
@@ -243,6 +210,7 @@ function isSameOrigin(req) {
 }
 
 function getClientId(req, res) {
+  if (isPreview(req)) res.setHeader('X-Preview-Session', 'established');
   const current = new RegExp(`(?:^|;\\s*)${paths.cookieName}=([a-f0-9-]{36})\\.([a-f0-9]{64})(?:;|$)`, 'iu').exec(req.headers.cookie || '');
   if (current && (validSignature(current[1], current[2]) || (!storageNamespace(paths) && validSignature(current[1], current[2], providerApiToken)))) return `demo:${current[1]}`;
   const match = !storageNamespace(paths) && /(?:^|;\s*)qa_demo_client=([a-f0-9-]{36})\.([a-f0-9]{64})(?:;|$)/iu.exec(req.headers.cookie || '');

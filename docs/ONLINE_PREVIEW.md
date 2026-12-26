@@ -2,8 +2,8 @@
 
 This is a public URL to a real shared account pool, not a production hosting
 or access-control service. GitHub repository privacy does not restrict URL
-visitors. Host sleep, network loss, tunnel quota or a stopped process will make
-the preview unavailable. No daily user quota is promised; technical controls
+visitors. Host sleep, network loss, tunnel quota or a stopped process can make
+the Q&A service unavailable while the static preview stays online. No daily user quota is promised. Technical controls
 retain eight pending public turns and ten new submissions per visitor per
 minute. Accepted durable tasks share Provider capacity with other enabled clients;
 these technical limits are not billing, permanent user quotas or a production SLA.
@@ -36,7 +36,8 @@ unconfigured. This is still a preview, not an availability guarantee.
 ## Topology
 
 ```text
-browser -> Vercel Node function -> fixed HTTPS ngrok domain
+browser -> Vercel static CDN (homepage and public assets)
+        -> Vercel Node function (allowed /api/qa/ routes) -> fixed HTTPS ngrok domain
         -> M1 Max preview gateway (loopback) -> website BFF :4317
         -> Provider A :3117 -> IMA
 ```
@@ -50,6 +51,19 @@ across rotation or a disconnected viewer. Responses are not buffered or cached.
 The new task path has no 180/190-second total execution cutoff. A lost submit
 response is reconciled by its original request identity, never by reasking IMA.
 See [the durable contract](DURABLE_TASKS.md) and [dated acceptance evidence](DURABLE_TASK_ACCEPTANCE.md).
+
+Vercel builds from the repository root and writes the server's public asset
+allowlist to the Git-ignored `preview/dist/` directory. The build follows
+static imports and re-exports from `app.js` to insert module preloads.
+The Node/Docker build uses the same graph, and the Node server prefixes
+the preload URLs for embedded deployments such as `/qa-app/`. The public
+build omits the admin link and management files.
+
+HTML and unversioned static assets are revalidated. Vercel supplies static
+validators for conditional requests, and the Node server provides its own
+ETags. Preview responses retain `X-Robots-Tag: noindex, nofollow, noarchive`.
+The homepage preserves the content security policy and permits same-origin
+framing in embed mode. API responses remain `no-store`.
 
 ## Private setup
 
@@ -67,12 +81,21 @@ See [the durable contract](DURABLE_TASKS.md) and [dated acceptance evidence](DUR
 3. Reserve a fixed HTTPS ngrok domain and tunnel only to `127.0.0.1:4327`.
    Never tunnel directly to 4317 or 3117. Verify `/admin` and `/internal/`
    return 404 through the gateway even with a valid key.
-4. In the public GitHub repository's Vercel project, set Root Directory to
-   `preview`. Enable Node Functions with Fluid compute. Set `PREVIEW_ORIGIN_URL`
+4. In the Vercel project, set Root Directory to `preview` and enable
+   **Include source files outside of the Root Directory in the Build Step**.
+   Use the install, build and output settings in `preview/vercel.json` and
+   remove any conflicting dashboard overrides. Enable Node Functions with
+   Fluid compute. Set `PREVIEW_ORIGIN_URL`
    to the fixed HTTPS ngrok origin with trailing slash and
    `PREVIEW_ORIGIN_KEY` to the same gateway key. Use production deployment for
    one stable Vercel URL. Do not enable an external-origin rewrite.
-5. Verify the first SSE chunk and exactly one `done` for one non-private test
+5. Deploy the Vercel build, then update the BFF and preview gateway together
+   on the host. This order lets the previous gateway serve static assets
+   until Vercel takes over. Verify the homepage, module delivery, and a
+   conditional static request returning `304`. Check 404s for management and
+   internal paths, that concurrent fresh tabs share the visitor session,
+   and that the page displays 暂时连不上问答服务 when the tunnel is unavailable.
+6. Verify the first SSE chunk and exactly one `done` for one non-private test
    question and one follow-up. Check history on refresh, cancellation, and
    that an unavailable host returns a controlled failure. These are separate
    acceptance checks; do not infer cancel/outage recovery from a successful
@@ -83,11 +106,11 @@ See [the durable contract](DURABLE_TASKS.md) and [dated acceptance evidence](DUR
 
 ### Visitor-facing failure boundary
 
-The Vercel function replaces non-success upstream responses, redirect responses,
-ngrok error headers and unexpected asset/API content types with controlled
-responses. Page navigation receives a self-contained Chinese recovery page;
-API clients receive a safe JSON message. Vendor HTML, internal hosts and error
-details are not forwarded. Successful SSE remains streaming and unchanged.
+The Vercel function returns safe JSON for upstream failures, redirects, ngrok
+errors and unexpected API content types. The static page loads independently
+and displays its existing service-unavailable status if the health request
+fails. The preview health request has a six-second upstream deadline.
+Successful SSE continues to stream through the API proxy.
 The browser also maps caught request and stream errors to curated messages.
 Question submissions are never automatically repeated. Read-only task queries
 and subscriptions reconnect with bounded backoff; explicit stop uses the
@@ -112,6 +135,9 @@ snapshot without overwriting persistent account or conversation state.
 
 The preview route allowlist is intentionally narrow. `/admin`, `/admin.js`,
 `/internal/` and unknown paths are never forwarded. The local admin prototype
-is also disabled in the Linux container. The visitor cookie is HttpOnly,
-SameSite=Lax and Secure on public preview requests.
+is also disabled in the Linux container. The first API request that establishes
+an identity sets the existing signed HttpOnly, SameSite=Lax, Secure cookie.
+The generated preview app serializes initial requests until it receives
+session confirmation. Web Locks coordinate opening tabs in modern browsers.
+Browsers without Web Locks coordinate within each page.
 

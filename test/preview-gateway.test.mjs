@@ -5,10 +5,10 @@ import { once } from 'node:events';
 import { createPreviewGateway, allowedPreviewRoute } from '../preview-gateway.mjs';
 
 test('preview route allowlist excludes admin and internal APIs', () => {
-  assert.equal(allowedPreviewRoute('/', 'GET'), true);
+  assert.equal(allowedPreviewRoute('/', 'GET'), false);
   assert.equal(allowedPreviewRoute('/api/qa/ask', 'POST'), true);
   for (const path of ['/chat-presentation.js', '/chat-presentation.css', '/turn-lifecycle.mjs', '/prompt-sparks.mjs', '/answer-process.mjs', '/message-shape.mjs', '/composer-shape.mjs', '/send-motion.mjs']) {
-    assert.equal(allowedPreviewRoute(path, 'GET'), true);
+    assert.equal(allowedPreviewRoute(path, 'GET'), false);
     assert.equal(allowedPreviewRoute(path, 'POST'), false);
   }
   for (const path of ['/admin', '/admin.js', '/internal/provider-a/capacity', '/api/qa/ask/../admin', '/api/qa/other']) {
@@ -34,6 +34,7 @@ test('gateway rejects bad keys and preserves synthetic SSE chunks and cookies', 
   const bff = createServer((req, res) => {
     seen.push({ url: req.url, origin: req.headers.origin, visitor: req.headers['x-explorer-preview-visitor'] });
     res.setHeader('Set-Cookie', 'qa_demo_client_v2=synthetic; HttpOnly; Secure; SameSite=Lax; Path=/');
+    res.setHeader('X-Preview-Session', 'established');
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
     res.write('event: delta\ndata: {"text":"a"}\n\n');
     res.end('event: done\ndata: {"complete":true}\n\n');
@@ -55,6 +56,7 @@ test('gateway rejects bad keys and preserves synthetic SSE chunks and cookies', 
     assert.equal(stream.status, 200);
     assert.match(await stream.text(), /event: delta[\s\S]*event: done/u);
     assert.match(stream.headers.get('set-cookie'), /Secure/u);
+    assert.equal(stream.headers.get('x-preview-session'), 'established');
     assert.deepEqual(seen, [{ url: '/api/qa/ask', origin: `http://127.0.0.1:${bff.address().port}`, visitor: 'a'.repeat(64) }]);
   } finally { gateway.close(); bff.close(); }
 });

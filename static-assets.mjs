@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
@@ -6,15 +6,19 @@ import { gzipSync } from 'node:zlib';
 // Used only after the server's explicit public-asset allowlist, never for API data.
 export function createStaticResponder(root) {
   const cache = new Map();
-  return (req, res, file, type) => {
-    let asset = cache.get(file);
-    if (!asset) {
-      const body = readFileSync(join(root, file));
+  return (req, res, file, type, { variant = '', transform } = {}) => {
+    const key = file + '\0' + variant;
+    const path = join(root, file);
+    const modified = transform ? statSync(path, { bigint: true }).mtimeNs : null;
+    let asset = cache.get(key);
+    if (!asset || asset.modified !== modified) {
+      const source = readFileSync(path);
+      const body = transform ? Buffer.from(transform(source.toString('utf8'))) : source;
       const compressed = /^(?:text\/|application\/(?:json|javascript)|image\/svg\+xml)/u.test(type) && body.length >= 512
         ? gzipSync(body) : null;
-      asset = { body, compressed: compressed && compressed.length < body.length ? compressed : null,
+      asset = { body, modified, compressed: compressed && compressed.length < body.length ? compressed : null,
         hash: createHash('sha256').update(body).digest('hex') };
-      cache.set(file, asset);
+      cache.set(key, asset);
     }
     const gzip = asset.compressed && String(req.headers['accept-encoding'] || '').split(',').some(entry => {
       const [name, ...parameters] = entry.trim().split(';');
