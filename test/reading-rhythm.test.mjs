@@ -11,7 +11,7 @@ test('old history gets a neutral anchor without inventing elapsed time or comple
 
 test('each restored answer has an aligned lifecycle before explicit process, body and evidence', async () => {
   const view = await openUi({
-    conversationId: 'synthetic-reading',
+    presentation: true, conversationId: 'synthetic-reading',
     setup: window => {
       const style = window.document.createElement('style');
       style.textContent = readFileSync(new URL('../public/chat.css', import.meta.url), 'utf8');
@@ -21,7 +21,7 @@ test('each restored answer has an aligned lifecycle before explicit process, bod
       conversation: { conversationId: 'synthetic-reading' }, messages: [
         { role: 'user', content: '合成旧问题' }, { role: 'assistant', content: '合成旧回答' },
         { role: 'user', content: '合成新问题' }, { role: 'assistant', content: '合成新回答', sourceCount: 2,
-          process: [{ kind: 'status', text: '合成检索' }], timing: { elapsed_ms: 1200 } },
+          knowledge_source_count: 2, process: [{ phase: 'knowledge', status: 'completed' }], timing: { elapsed_ms: 1200 } },
       ],
     }) } : null,
   });
@@ -31,10 +31,14 @@ test('each restored answer has an aligned lifecycle before explicit process, bod
     assert.equal(answers[0].firstElementChild.className, 'answer-lifecycle is-settled');
     assert.equal(answers[0].querySelector('.answer-lifecycle-details').textContent, '');
     assert.equal(answers[1].children[0].classList.contains('answer-lifecycle'), true);
-    assert.equal(answers[1].children[1].className, 'answer-process');
+    assert.equal(answers[1].children[1].className, 'chat-process');
     assert.equal(answers[1].children[2].className, 'message-content');
+    const process = answers[1].querySelector('.chat-process');
+    assert.equal(process.open, false);
+    assert.equal(process.querySelector('li').textContent, '资料检索 · 已完成 · 2 条资料');
+    assert.equal(answers[1].querySelector('.source-count').tagName, 'DIV');
     assert.equal(answers[1].querySelector('.source-count').textContent, '检索资料 2 条');
-    assert.equal(view.window.getComputedStyle(answers[1]).marginTop, '18px');
-    assert.equal(view.window.getComputedStyle(view.document.querySelector('.message.assistant + .message.user')).marginTop, '36px');
+    assert.equal(view.window.getComputedStyle(answers[1]).marginTop, '2px');
+    assert.equal(view.window.getComputedStyle(view.document.querySelector('.message.assistant + .message.user')).marginTop, '34px');
   } finally { view.close(); }
 });

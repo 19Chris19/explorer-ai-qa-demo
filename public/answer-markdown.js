@@ -100,6 +100,7 @@
     let plain = [];
     let fence = '';
     let mathBlock = false;
+    let table = false;
     const flush = () => { if (plain.length) parts.push({ type: 'markdown', text: plain.join('\n') }); plain = []; };
     for (let index = 0; index < lines.length;) {
       const line = lines[index];
@@ -115,7 +116,10 @@
       }
       const next = lines[index + 1] || '';
       const brokenHeader = isBrokenTableHeader(line, next);
-      const flatRow = !next && (line.match(/(?<!\\)\|/gu) || []).length >= 3 && line.length >= 80;
+      // A complete header and rule make every following row part of that table.
+      if (!line.includes('|')) table = false;
+      else if (!brokenHeader && /^[\s|:\-]*-[\s|:\-]*$/u.test(next) && next.includes('|')) table = true;
+      const flatRow = !table && !next && (line.match(/(?<!\\)\|/gu) || []).length >= 3 && line.length >= 80;
       if (!brokenHeader && !flatRow) { plain.push(line); index += 1; continue; }
       flush();
       const raw = [line];
@@ -187,13 +191,27 @@
     for (const table of container.querySelectorAll('table')) {
       table.classList.add('answer-table');
       const wrap = root.document.createElement('div');
-      wrap.className = 'answer-table-wrap';
+      // Few columns share the width; more keep a readable size and scroll sideways.
+      wrap.className = `answer-table-wrap${table.querySelectorAll('thead th').length > 3 ? ' is-wide' : ''}`;
       table.replaceWith(wrap);
       wrap.append(table);
     }
     for (const pre of container.querySelectorAll('pre')) pre.classList.add('answer-code');
     if (options.presentation === 'chat_v1') root.ChatPresentation?.decorate(container, options);
     return container.innerHTML;
+  }
+
+  const live = new Set(['aria-expanded', 'aria-controls', 'data-more']);
+  // Growing text changes a block in place, so a finger resting on it, or a table
+  // already scrolled sideways, is never pulled out from under the reader.
+  function patch(node, next) {
+    if (node.nodeType !== next.nodeType || node.nodeName !== next.nodeName) { node.replaceWith(next); return; }
+    if (node.nodeType !== 1) { if (node.data !== next.data) node.data = next.data; return; }
+    for (const { name } of [...node.attributes]) if (!next.hasAttribute(name) && !live.has(name)) node.removeAttribute(name);
+    for (const { name, value } of next.attributes) if (node.getAttribute(name) !== value && !(live.has(name) && node.hasAttribute(name))) node.setAttribute(name, value);
+    const before = [...node.childNodes], after = [...next.childNodes];
+    after.forEach((child, index) => { if (before[index]) patch(before[index], child); else node.append(child); });
+    for (const child of before.slice(after.length)) child.remove();
   }
 
   function updateAnswerElement(element, markdown, options = {}) {
@@ -203,8 +221,8 @@
     const current = [...element.children];
     let stable = 0;
     while (stable < current.length && stable < next.length && (root.ChatPresentation?.stableHtml(current[stable]) || current[stable].outerHTML) === next[stable].outerHTML) stable += 1;
-    for (let index = current.length - 1; index >= stable; index -= 1) current[index].remove();
-    element.append(...next.slice(stable));
+    for (const extra of current.slice(next.length)) extra.remove();
+    next.slice(stable).forEach((block, index) => { const old = current[stable + index]; if (old) patch(old, block); else element.append(block); });
     if (options.presentation === 'chat_v1') root.ChatPresentation?.bind(element, options);
   }
 

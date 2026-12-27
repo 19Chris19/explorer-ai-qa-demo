@@ -1,10 +1,12 @@
 const copy = {
   zh: {
     queued: '排队中',
-    connecting: '正在连接知识库',
-    retrieving: '正在检索资料',
-    composing: '正在组织回答',
-    generating: '正在生成回答',
+    connecting: '正在打开知识库',
+    retrieving: '正在查找资料',
+    searching: '正在联网查找资料',
+    composing: '正在整理思路',
+    composingFrom: '正在梳理资料',
+    generating: '正在写回答',
     done: '回答完成',
     history: '知识库回答',
     cancelled: '回答已停止',
@@ -17,10 +19,12 @@ const copy = {
   },
   en: {
     queued: 'Queued',
-    connecting: 'Connecting to the knowledge base',
-    retrieving: 'Retrieving sources',
-    composing: 'Composing the answer',
-    generating: 'Generating the answer',
+    connecting: 'Opening the knowledge base',
+    retrieving: 'Looking for sources',
+    searching: 'Searching the web',
+    composing: 'Gathering thoughts',
+    composingFrom: 'Working through sources',
+    generating: 'Writing the answer',
     done: 'Answer complete',
     history: 'Knowledge base answer',
     cancelled: 'Answer stopped',
@@ -57,7 +61,7 @@ export function taskLifecycleTiming(task, previous = {}, now = performance.now()
     ? timestamp(task.trace?.terminalAt) : null;
   const endedAt = terminal !== null && (created === null || terminal >= created)
     && (dispatched === undefined || terminal >= dispatched) ? now - (wallNow - terminal) : null;
-  return { phase: startedAt === null ? 'queued' : previous.phase === 'generating' ? 'generating' : 'connecting',
+  return { phase: startedAt === null ? 'queued' : ['generating', 'retrieving', 'searching', 'composing'].includes(previous.phase) ? previous.phase : 'connecting',
     queuedAt, startedAt, endedAt, queueWaitMs: startedAt === null ? 0 : Math.max(0, startedAt - queuedAt) };
 }
 
@@ -69,17 +73,21 @@ export function elapsedLifecycleTiming(timing, now = performance.now()) {
   };
 }
 
-export function lifecycleView({ phase = 'connecting', elapsedMs = 0, queueWaitMs = 0, outcome = '', locale = 'zh' } = {}) {
+// The service reports sources only once they arrive, so after the hand-off the
+// status names what was asked for; it never claims a result.
+const HANDOFF_MS = 1200;
+
+export function lifecycleView({ phase = 'connecting', elapsedMs = 0, queueWaitMs = 0, sources = 0, web = false, outcome = '', locale = 'zh' } = {}) {
   const language = locale === 'en' ? 'en' : 'zh';
   const labels = copy[language];
   if (outcome === 'history') return { status: 'history', label: labels.history, details: '', settled: true };
   const settled = ['done', 'cancelled', 'interrupted', 'failed'].includes(outcome);
-  const status = settled ? outcome : phase;
+  const status = settled ? outcome : phase === 'connecting' && elapsedMs >= HANDOFF_MS ? web ? 'searching' : 'retrieving' : phase;
   const elapsed = formatElapsed(elapsedMs, language);
   if (phase === 'queued') return { status, label: labels[status],
     details: labels.wait(formatElapsed(queueWaitMs, language)), settled };
   const details = settled
-    ? [queueWaitMs > 0 ? labels.wait(formatElapsed(queueWaitMs, language)) : '', labels.answer(elapsed)].filter(Boolean).join(' · ')
-    : [queueWaitMs > 0 ? labels.wait(formatElapsed(queueWaitMs, language)) : '', labels.elapsed(elapsed)].filter(Boolean).join(' · ');
-  return { status, label: labels[status] || labels.connecting, details, settled };
+    ? [queueWaitMs >= 1000 ? labels.wait(formatElapsed(queueWaitMs, language)) : '', labels.answer(elapsed)].filter(Boolean).join(' · ')
+    : [queueWaitMs >= 1000 ? labels.wait(formatElapsed(queueWaitMs, language)) : '', labels.elapsed(elapsed)].filter(Boolean).join(' · ');
+  return { status, label: status === 'composing' && sources > 0 ? labels.composingFrom : labels[status] || labels.connecting, details, settled };
 }

@@ -6,6 +6,17 @@
 .chat-citation-label { pointer-events: none; }
 .chat-citation a.chat-citation-mark { color: inherit; text-decoration: none; }
 .chat-citation-button:hover, .chat-citation-button:focus-visible, .chat-citation-link:hover, .chat-citation-link:focus-visible { outline: 1px solid var(--citation-ink); outline-offset: 1px; }
+/* The words a reference supports light up in place; the text itself is never rewritten. */
+::highlight(cited) { background-color: #ffe9a8; color: #1d2b3f; }
+.is-cited:not(.chat-citation) { background: #ffe9a866; border-radius: 6px; }
+.chat-citation-mark { transition: background-color 160ms, color 160ms, transform 320ms cubic-bezier(.34, 1.56, .64, 1); }
+.chat-citation.is-cited .chat-citation-mark { transform: scale(1.12); background: var(--citation-ink); color: #fff; }
+.dark .chat-citation.is-cited .chat-citation-mark { color: #14202e; }
+.dark ::highlight(cited) { background-color: #6b5618; color: #fff6dc; }
+.chat-passage { display: block; width: 100%; margin: 8px 0 0; padding: 9px 12px; box-sizing: border-box; border: 0; border-left: 2px solid #8fcbaa; border-radius: 4px 10px 10px 4px; background: #18724f0d; color: inherit; font: inherit; font-size: 13px; line-height: 1.6; text-align: left; cursor: pointer; transition: background-color 160ms; }
+.chat-passage:hover { background: #18724f1f; } .chat-passage[aria-current] { border-left-color: #18724f; font-weight: 550; }
+.dark .chat-passage { background: #91dbb214; } .dark .chat-passage:hover { background: #91dbb229; }
+.chat-citation-card.is-knowledge .chat-source-title { padding-right: 24px; }
 .chat-citation-card { position: fixed; z-index: 9999; width: min(370px, calc(100vw - 16px)); max-height: min(400px, calc(100vh - 16px)); overflow: auto; box-sizing: border-box; padding: 14px; color: var(--text, #25344a); background: var(--surface, #fff); border: 1px solid var(--line, #dce4ef); border-radius: 12px; box-shadow: 0 8px 32px #18304b26; font-size: 14px; line-height: 1.5; }
 .chat-citation-card section + section { border-top: 1px solid #e6ebf2; margin-top: 12px; padding-top: 12px; }
 .chat-citation-card strong, .chat-citation-card small { display: block; overflow-wrap: anywhere; }
@@ -31,28 +42,37 @@
 .chat-source-open:focus-visible { outline: 2px solid #4778c6; outline-offset: 4px; }
 .chat-source-cover { aspect-ratio: 16 / 9; overflow: hidden; background: #eef2f6; border-radius: 8px; margin: 0 0 12px; }
 .chat-source-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.chat-citation-backdrop { position: fixed; inset: 0; z-index: 9998; background: #0006; touch-action: none; }
-.chat-citation-sheet { inset: auto 0 0 !important; width: 100%; max-height: 80vh; max-height: 80dvh; border-radius: 20px 20px 0 0; padding: 0 0 env(safe-area-inset-bottom); overflow: hidden; animation: chat-sheet-in 180ms ease-out; }
-.chat-citation-sheet .chat-citation-sources { max-height: calc(80vh - 98px); max-height: calc(80dvh - 98px - env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; padding: 8px 18px 24px; }
-.chat-citation-sheet .chat-source-open { padding: 14px; background: var(--surface, #fff); border: 1px solid var(--line, #e6ebf2); }
-.chat-citation-sheet section:first-of-type { padding-right: 0; }
-.chat-citation-sheet .chat-card-close { width: 44px; height: 44px; top: 43px; right: 12px; }
-.chat-sheet-heading { margin: 0; padding: 0 64px 10px 24px; font-size: 16px; line-height: 44px; }
-.chat-sheet-handle { display: flex; justify-content: center; align-items: center; width: 100%; height: 44px; border: 0; background: transparent; cursor: grab; touch-action: none; }
-.chat-sheet-handle span { width: 40px; height: 5px; border-radius: 5px; background: #b7bdc5; }
-@keyframes chat-sheet-in { from { transform: translateY(100%); } to { transform: translateY(0); } }
-@media (prefers-reduced-motion: reduce) { .chat-citation-sheet { animation: none; } }
+.chat-citation-backdrop { position: fixed; inset: 0; z-index: 9998; }
+/* On touch the card opens beside its mark and grows out of it. */
+.chat-citation-pop { width: min(340px, calc(100vw - 24px)); padding: 0; border-radius: 20px; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 1px 2px #0c1b300d, 0 16px 44px #0c1b3033; animation: chat-card-in 360ms cubic-bezier(.25, 1.18, .4, 1); }
+.chat-citation-pop .chat-citation-sources { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px 16px; }
+.chat-citation-pop .chat-card-close { top: 2px; right: 2px; z-index: 1; }
+@keyframes chat-card-in { from { opacity: 0; transform: scale(.35); } }
+@media (prefers-reduced-motion: reduce) { .chat-citation-pop { animation: none; } }
 .chat-table-tools { display: flex; justify-content: flex-end; gap: 2px; align-items: center; min-height: 32px; padding: 3px 6px; color: var(--muted, #718093); position: sticky; left: 0; }
 .chat-partial { order: -1; margin-right: auto; font-size: 12px; }
 .answer-code { position: relative; }
-.answer-code > .chat-tool-icon { position: absolute; top: 6px; right: 6px; margin: 0; }
-.answer-code > code { display: block; padding-inline-end: 30px; }
-.chat-suggestions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
-.chat-suggestions .chat-tool { font-size: 13px; text-align: left; white-space: normal; max-width: 100%; overflow-wrap: anywhere; }
-.chat-process { font-size: 12px; color: #687890; margin: 4px 0 12px; }
-.chat-process summary { cursor: pointer; }
-.chat-process ol { margin: 8px 0; padding-left: 20px; }
-.chat-process li { margin: 5px 0; }
+.answer-code-head { display: flex; align-items: center; justify-content: space-between; min-height: 30px; margin: -6px -8px 6px 0; position: sticky; left: 0; color: var(--muted, #718093); font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; font-size: 12px; user-select: none; -webkit-user-select: none; }
+.answer-code > code { display: block; }
+.chat-suggestions { display: grid; justify-items: start; gap: 6px; margin-top: 18px; }
+.chat-suggestions .chat-tool { padding: 9px 15px; border-radius: 16px; border-color: var(--line, #d8e1ec); transition: background-color 160ms, transform 320ms cubic-bezier(.22, 1, .36, 1); animation: suggestion-in 460ms cubic-bezier(.22, 1, .36, 1) backwards; font-size: 14px; text-align: left; white-space: normal; max-width: 100%; overflow-wrap: anywhere; }
+@keyframes suggestion-in { from { opacity: 0; transform: translateY(8px); } }
+.chat-suggestions .chat-tool:nth-child(2) { animation-delay: 60ms; } .chat-suggestions .chat-tool:nth-child(3) { animation-delay: 120ms; }
+/* The status line speaks while an answer runs; its steps stay folded beside the result. */
+.chat-process { font-size: 13px; color: var(--muted, #687890); margin: 0 0 8px; }
+.message.assistant > .chat-process { flex: 0 0 auto; }
+.message.assistant > .chat-process[open] { flex-basis: 100%; }
+.message.assistant > .chat-process:not([data-settled]) { display: none; }
+.chat-process summary { cursor: pointer; list-style: none; width: fit-content; padding: 4px 8px; border-radius: 8px; min-height: 32px; box-sizing: border-box; line-height: 24px; }
+.chat-process summary::-webkit-details-marker { display: none; }
+.chat-process summary::after { content: ""; display: inline-block; width: 5px; height: 5px; margin-left: 7px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-1px) rotate(-45deg); transition: transform 320ms cubic-bezier(.22, 1, .36, 1); }
+.chat-process[open] summary::after { transform: translateY(-2px) rotate(45deg); }
+.chat-process summary:hover { background: #7b8fa214; }
+.chat-process ol { margin: 2px 0 10px 12px; padding: 0; list-style: none; }
+.chat-process li { position: relative; margin: 0; padding: 4px 0 4px 20px; line-height: 1.6; }
+.chat-process li::before { content: ""; position: absolute; left: 0; top: 11px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent, #2465b8); opacity: .75; }
+.chat-process li:not([data-status="completed"])::before { background: none; box-shadow: inset 0 0 0 1.5px currentColor; }
+.chat-process li + li::after { content: ""; position: absolute; left: 3px; bottom: calc(100% - 9px); width: 1px; height: 15px; background: var(--line, #d8e1ec); }
 .dark .chat-tool:hover { background: #263747; }
 .dark .chat-citation-web { --citation-ink: #a9cbff; --citation-fill: #243b56; }
 .dark .chat-citation-knowledge { --citation-ink: #91dbb2; --citation-fill: #203d31; }
@@ -63,12 +83,16 @@
   .chat-tool-icon { width: 44px; height: 44px; }
   /* Reserve the whole touch target in inline layout. Invisible, expanded
      pseudo-elements overlap adjacent references and select the wrong source. */
+  .chat-passage { min-height: 44px; }
   .chat-citation:not(.chat-citation-static) { display: inline-flex; vertical-align: middle; line-height: 1; }
-  .chat-citation-link, .chat-citation-button { min-width: 44px; min-height: 44px; padding: 0; border: 0; background: transparent; }
+  /* 32px targets with a small negative block margin keep the text's own line rhythm. */
+  .chat-citation:not(.chat-citation-static) { margin: -4px 0; }
+  .chat-citation .chat-citation-link, .chat-citation .chat-citation-button { min-width: 32px; min-height: 32px; padding: 0; border: 0; background: transparent !important; outline: 0 !important; transform: none !important; }
+  .chat-citation-mark:focus-visible .chat-citation-label { outline: 1px solid var(--citation-ink); outline-offset: 1px; }
+  .chat-citation.is-cited .chat-citation-label { background: var(--citation-ink); color: #fff; }
   .chat-citation-label { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 1.5em; min-height: 1.5em; padding: 0 .25em; border: 1px solid transparent; border-radius: 4px; background: var(--citation-fill); transform: translateY(-.25em); }
   .chat-citation-card section:first-of-type { padding-right: 40px; }
   .chat-source-title .chat-source-open { min-height: 44px; }
   .chat-suggestions .chat-tool { min-height: 44px; padding: 9px 12px; }
   .chat-process summary { min-height: 44px; line-height: 44px; }
-  .answer-code > code { padding-inline-end: 48px; }
 }

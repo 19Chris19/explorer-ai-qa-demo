@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
-import { playSendMotion, sendMotionSettings } from '../public/send-motion.mjs';
+import { playSendMotion } from '../public/send-motion.mjs';
 
 function fixture({ reduced = false } = {}) {
   const dom = new JSDOM('<!doctype html><textarea></textarea><article><div class="message-content">Question</div></article>', { pretendToBeVisual:true });
@@ -59,16 +59,6 @@ test('interruption restores both real elements, and reduced motion never hides t
     assert.equal(reduced.target.style.opacity, '');
     assert.equal(reduced.motions.length, 0);
   } finally { reduced.dom.window.close(); }
-});
-
-test('preview settings have bounded defaults and cannot create unbounded motion', () => {
-  const f = fixture();
-  try {
-    const style = f.dom.window.document.documentElement.style;
-    style.setProperty('--send-motion-flight', '9000');
-    style.setProperty('--send-motion-arc', '-20');
-    assert.deepEqual(sendMotionSettings(f.dom.window.document), { flight:1100, arc:0, rebound:2, settle:420 });
-  } finally { f.dom.window.close(); }
 });
 
 test('an unavailable animation engine leaves the draft and message visible', () => {

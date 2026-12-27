@@ -13,3 +13,7 @@ export function providerAccessState(ok, data) {
   if (data.contractSupported === false) return 'incompatible';
   return data.ready ? 'ready' : 'noCapacity';
 }
+
+// Some models answer without an IMA account, so an empty account pool alone does not close the page.
+export const canStillAnswer = catalog => catalog?.enabled === true && !catalog.legacy &&
+  (catalog.models || []).some(model => Object.keys(model.modes || {}).length > 0);

@@ -4,8 +4,8 @@
   // The same controller is shipped by the Provider and website. Reading intent
   // belongs to user input; resizing or a new answer must not steal the scroll.
   function latest({ log, button, following, setFollowing, hasContent = () => true }) {
-    let visible = false, lastTop = log.scrollTop, inputUntil = 0, touchY = null;
-    let frame = null, jumping = false;
+    let visible = false, lastTop = log.scrollTop, inputUntil = 0, touchY = null, dragging = false;
+    let frame = null, jumping = false, glide = null;
     const gap = () => Math.max(0, log.scrollHeight - log.clientHeight - log.scrollTop);
     const now = () => root.performance.now();
     function refresh() {
@@ -20,11 +20,30 @@
       if (frame !== null) root.cancelAnimationFrame(frame);
       frame = null; jumping = false;
     }
+    function stopGlide() { if (glide !== null) root.cancelAnimationFrame(glide); glide = null; }
     function input(up = false) {
       inputUntil = now() + 1800;
+      if (up) stopGlide();
       if (jumping || up) { cancelJump(); setFollowing(false); }
     }
-    function pin() {
+    // New lines ease into view. Large gaps still snap, so following never lags behind.
+    function ease() {
+      glide = null;
+      if (!following() || jumping || dragging) return;
+      const target = Math.max(0, log.scrollHeight - log.clientHeight), rest = target - log.scrollTop;
+      if (rest < 1) return;
+      log.scrollTop += Math.max(1, rest * .16);
+      lastTop = log.scrollTop;
+      glide = root.requestAnimationFrame(ease);
+    }
+    function pin({ smooth = false } = {}) {
+      // While a finger moves the page, the page belongs to the finger.
+      if (dragging) { refresh(); return; }
+      if (smooth && following() && !jumping && gap() < log.clientHeight * .6 && !root.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+        if (glide === null) ease();
+        refresh(); return;
+      }
+      stopGlide();
       if (following() && !jumping) {
         log.scrollTop = log.scrollHeight;
         lastTop = log.scrollTop;
@@ -51,11 +70,26 @@
     button.classList.add('chat-latest-control');
     button.addEventListener('click', event => { jump({ animate: event.detail > 0 }); log.focus({ preventScroll: true }); });
     log.addEventListener('wheel', event => input(event.deltaY < 0), { passive: true });
-    log.addEventListener('touchstart', event => { touchY = event.touches[0]?.clientY ?? null; }, { passive: true });
-    log.addEventListener('touchmove', event => {
-      const next = event.touches[0]?.clientY;
-      if (Number.isFinite(next) && touchY !== null) input(next > touchY);
-      touchY = next ?? null;
+    // Touch events stay with the element first touched, even after streaming
+    // replaces it, so the drag is followed on that element rather than on the log.
+    log.addEventListener('touchstart', event => {
+      const target = event.target;
+      touchY = event.touches[0]?.clientY ?? null;
+      const move = event => {
+        const next = event.touches[0]?.clientY;
+        if (Number.isFinite(next) && touchY !== null && Math.abs(next - touchY) > 1) { dragging = true; stopGlide(); input(next > touchY); }
+        touchY = next ?? null;
+      };
+      const end = event => {
+        if (event.touches?.length) return;
+        target.removeEventListener('touchmove', move);
+        for (const type of ['touchend', 'touchcancel']) target.removeEventListener(type, end);
+        if (!dragging) return;
+        // Momentum carries on after the finger leaves and is still the reader's scroll.
+        dragging = false; inputUntil = now() + 2600; refresh();
+      };
+      target.addEventListener('touchmove', move, { passive: true });
+      for (const type of ['touchend', 'touchcancel']) target.addEventListener(type, end);
     }, { passive: true });
     log.addEventListener('pointerdown', () => input());
     log.addEventListener('pointermove', event => { if (event.buttons) input(); });
@@ -74,10 +108,10 @@
       }
       refresh();
     }, { passive: true });
-    root.addEventListener('pagehide', cancelJump);
-    if (root.ResizeObserver) new root.ResizeObserver(pin).observe(log);
+    root.addEventListener('pagehide', () => { cancelJump(); stopGlide(); });
+    if (root.ResizeObserver) new root.ResizeObserver(() => pin()).observe(log);
     refresh();
-    return { pin, refresh, jump, cancel: cancelJump };
+    return { pin, refresh, jump, cancel() { cancelJump(); stopGlide(); } };
   }
 
   function retry({ host, label, run, disabled = () => false, onError = () => {} }) {
@@ -108,7 +142,7 @@
     // Feedback follows both icons, so copy feedback never separates actions.
     const feedback = [...host.children].find(child => child.matches('.copy-status, .retry-status'));
     host.insertBefore(button, feedback || null); host.append(status); refresh();
-    return { refresh, button, invoke, subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); } };
+    return { refresh, button, invoke, finished: () => consumed, subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); } };
   }
 
 
@@ -132,6 +166,9 @@
     return note;
   }
 
+  const copyIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="13" height="13" x="9" y="9" rx="3"/><path d="M5 15a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2"/></svg>';
+  const editIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+  const doneIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m20 6-11 11-5-5"/></svg>';
   const actionServices = new WeakMap();
   function actionService(doc) {
     if (actionServices.has(doc)) return actionServices.get(doc);
@@ -142,17 +179,26 @@
       const message = target?.closest?.('[data-message-actions]');
       return message && bindings.get(message);
     }
-    function clearHold() { if (hold) win.clearTimeout(hold.timer); hold = null; }
+    function clearHold() { if (hold) { win.clearTimeout(hold.timer); hold.binding.message.classList.remove('is-pressed'); } hold = null; }
     function close() {
       if (!active) return;
       const previous = active; active = null;
       previous.unsubscribe?.(); previous.observer?.disconnect();
       previous.binding.button.setAttribute('aria-expanded', 'false');
+      previous.binding.message.classList.remove('is-pressed');
       if (previous.dialog.open && previous.dialog.close) previous.dialog.close();
-      previous.dialog.remove();
+      leave(previous.dialog, previous.panel);
       if (previous.binding.button.isConnected) previous.binding.button.focus({ preventScroll: true });
     }
-    function open(binding) {
+    // The menu shrinks back into the place it came from. Focus and input are
+    // released first; what remains is only a picture.
+    function leave(dialog, panel) {
+      if (!panel.animate || win.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { dialog.remove(); return; }
+      dialog.inert = true; dialog.setAttribute('open', '');
+      panel.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.35)' }], { duration: 170, easing: 'cubic-bezier(.4, 0, .8, .4)', fill: 'forwards' })
+        .finished.then(() => dialog.remove(), () => dialog.remove());
+    }
+    function open(binding, at = null) {
       clearHold(); close();
       if (!binding.message.isConnected) return;
       const labels = binding.labels();
@@ -172,30 +218,39 @@
       again.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10a9 9 0 1 1 2.6 8.4M3 4v6h6"/></svg><span></span>';
       const caption = doc.createElement('p'); caption.className = 'message-action-caption';
       const feedback = doc.createElement('p'); feedback.className = 'message-action-feedback'; feedback.setAttribute('role', 'status');
-      panel.append(header, copy, again, caption, feedback); dialog.append(panel); doc.body.append(dialog);
+      const edit = doc.createElement('button'); edit.type = 'button'; edit.className = 'message-action-item'; edit.dataset.action = 'edit';
+      edit.innerHTML = `${editIcon}<span></span>`; edit.querySelector('span').textContent = labels.edit; edit.hidden = !binding.onEdit;
+      edit.addEventListener('click', () => { close(); binding.onEdit(); });
+      panel.append(header, copy, edit, again, caption, feedback); dialog.append(panel); doc.body.append(dialog);
       const refresh = () => {
         const action = binding.action;
-        action?.refresh(); again.hidden = !action;
+        action?.refresh(); again.hidden = !action || action.finished?.() === true;
         again.disabled = !action || action.button.disabled;
         again.querySelector('span').textContent = action?.button.getAttribute('aria-label') || '';
-        caption.textContent = action ? binding.kind === 'recover' ? labels.recover : labels.retry : labels.copyOnly;
+        // Only the promise that matters is spelled out; a finished action leaves the menu.
+        caption.textContent = action && binding.kind === 'recover' ? labels.recover : ''; caption.hidden = !caption.textContent || again.hidden;
       };
       refresh();
-      active = { dialog, binding, refresh, unsubscribe: binding.action?.subscribe(refresh) };
+      active = { dialog, panel, binding, refresh, unsubscribe: binding.action?.subscribe(refresh) };
       // Disconnecting the conversation dismisses its menu. No per-message
       // global listeners or permanent observers survive a history rerender.
       active.observer = new win.MutationObserver(() => { if (!binding.message.isConnected) close(); });
       active.observer.observe(doc.body, { childList: true, subtree: true });
-      const sheet = win.matchMedia?.('(max-width: 640px), (pointer: coarse)').matches;
-      dialog.dataset.sheet = String(Boolean(sheet));
-      if (!sheet) {
-        const rect = binding.target.getBoundingClientRect();
-        panel.style.left = `${Math.max(12, Math.min(win.innerWidth - 300, rect.right - 288))}px`;
-        panel.style.top = `${Math.max(12, Math.min(win.innerHeight - 260, rect.bottom + 6))}px`;
-      }
       binding.button.setAttribute('aria-expanded', 'true');
       if (dialog.showModal) dialog.showModal(); else dialog.setAttribute('open', '');
-      copy.focus({ preventScroll: true });
+      // One rule for every way in: the menu grows out of what was touched. A right
+      // click opens at the pointer; a held message keeps its words in view beside it.
+      const trigger = binding.button.getBoundingClientRect(), bubble = binding.target.getBoundingClientRect();
+      const from = at ? at.touch ? bubble : { top: at.y, bottom: at.y } : trigger.width ? trigger : bubble;
+      const w = panel.offsetWidth, h = panel.offsetHeight, gap = at && !at.touch ? 0 : 6;
+      const left = Math.max(12, Math.min(win.innerWidth - w - 12, at && !at.touch ? at.x : (at ? bubble : from).right - w));
+      const below = from.bottom + gap, above = from.top - gap - h;
+      const top = below + h <= win.innerHeight - 12 ? below : above >= 12 ? above : Math.max(12, Math.min(win.innerHeight - h - 12, (at?.y ?? below) - h / 2));
+      panel.style.left = `${left}px`; panel.style.top = `${top}px`;
+      const x = at ? at.x : (from.left + from.right) / 2, y = at ? at.y : (from.top + from.bottom) / 2;
+      panel.style.transformOrigin = `${Math.max(0, Math.min(w, x - left))}px ${Math.max(0, Math.min(h, y - top))}px`;
+      if (at?.touch) binding.message.classList.add('is-pressed');
+      if (at) { panel.tabIndex = -1; panel.focus({ preventScroll: true }); } else copy.focus({ preventScroll: true });
       dismiss.addEventListener('click', close);
       dialog.addEventListener('cancel', event => { event.preventDefault(); close(); });
       dialog.addEventListener('click', event => { if (event.target === dialog) close(); });
@@ -218,7 +273,10 @@
         copying = true; copy.disabled = true;
         try {
           await win.navigator.clipboard.writeText(binding.getText());
-          if (active?.dialog === dialog) feedback.textContent = labels.copied;
+          if (active?.dialog !== dialog) return;
+          feedback.textContent = labels.copied; copy.classList.add('is-done'); copy.querySelector('span').textContent = labels.copied;
+          copy.querySelector('svg').outerHTML = doneIcon;
+          win.setTimeout(() => { if (active?.dialog === dialog) close(); }, 700);
         } catch {
           if (active?.dialog !== dialog) return;
           feedback.textContent = labels.select;
@@ -236,12 +294,13 @@
       const binding = find(event.target);
       if (!binding || event.pointerType !== 'touch' || event.isPrimary === false || selected()
           || event.target.closest('button,a,input,textarea')) return;
+      binding.message.classList.add('is-pressed');
       const pending = { binding, x: event.clientX, y: event.clientY, id: event.pointerId };
       pending.timer = win.setTimeout(() => {
         if (hold !== pending) return;
         clearHold(); if (selected()) return;
         suppress = { binding, until: Date.now() + 1000 };
-        open(binding);
+        open(binding, { x: pending.x, y: pending.y, touch: true });
       }, 500);
       hold = pending;
     }, true);
@@ -261,7 +320,7 @@
       const binding = find(event.target);
       if (!binding || selected() || event.target.closest('input,textarea')) return;
       event.preventDefault();
-      if (active?.binding !== binding) open(binding);
+      if (active?.binding !== binding) open(binding, { x: event.clientX, y: event.clientY, touch: event.pointerType === 'touch' });
     });
     win.addEventListener('pagehide', () => { clearHold(); close(); });
     const service = { bindings, open, close, update(binding) {
@@ -270,7 +329,7 @@
     } }; actionServices.set(doc, service); return service;
   }
 
-  function messageActions({ message, target = message, getText, locale = () => 'zh' }) {
+  function messageActions({ message, target = message, getText, locale = () => 'zh', onEdit = null }) {
     const doc = message.ownerDocument, service = actionService(doc);
     if (service.bindings.has(message)) return service.bindings.get(message).control;
     const button = doc.createElement('button'); button.type = 'button'; button.className = 'message-actions-trigger';
@@ -278,18 +337,34 @@
     button.setAttribute('aria-haspopup', 'dialog'); button.setAttribute('aria-expanded', 'false');
     const labels = () => locale() === 'en' ? {
       title: 'Message actions', close: 'Close', copy: 'Copy question', copied: 'Copied', select: 'Select the text below to copy.',
-      retry: 'Checks the original task, then adds a new turn. Your draft and previous answers are kept.',
-      recover: 'Checks the original task without sending the question again.', copyOnly: 'Copy this sent question.',
+      edit: 'Edit and ask again', recover: 'Checks the original task without sending the question again.',
     } : {
       title: '消息操作', close: '关闭', copy: '复制问题', copied: '已复制', select: '请选择下方文字复制。',
-      retry: '先核对原任务，再新增一轮。保留草稿和原回答。', recover: '检查原任务，不会重新发送问题。', copyOnly: '复制这条已发送的问题。',
+      edit: '改一改再问', recover: '检查原任务，不会重新发送问题。',
     };
-    const binding = { message, target, getText, button, labels, action: null, kind: '' };
-    const refresh = () => { button.title = labels().title; button.setAttribute('aria-label', labels().title); };
+    // Pointer users get the same actions as a quiet row; touch keeps the long press.
+    const quick = doc.createElement('div'); quick.className = 'message-quick';
+    const tool = (icon, run) => {
+      const node = doc.createElement('button'); node.type = 'button'; node.innerHTML = icon;
+      node.addEventListener('click', () => run(node)); quick.append(node); return node;
+    };
+    const quickCopy = tool(copyIcon, async node => {
+      try { await doc.defaultView.navigator.clipboard.writeText(getText()); } catch { service.open(binding); return; }
+      node.innerHTML = doneIcon; node.classList.add('is-done');
+      doc.defaultView.setTimeout(() => { node.innerHTML = copyIcon; node.classList.remove('is-done'); }, 1400);
+    });
+    const quickEdit = onEdit ? tool(editIcon, onEdit) : null;
+    const binding = { message, target, getText, button, labels, onEdit, action: null, kind: '' };
+    const refresh = () => {
+      const text = labels();
+      for (const [node, label] of [[button, text.title], [quickCopy, text.copy], [quickEdit, text.edit]]) {
+        if (node) { node.title = label; node.setAttribute('aria-label', label); }
+      }
+    };
     const control = { button, refresh, setAction(action, kind = 'retry') { binding.action = action; binding.kind = kind; service.update(binding); } };
     binding.control = control; service.bindings.set(message, binding);
     message.dataset.messageActions = ''; target.classList.add('message-actions-target');
-    message.append(button); refresh();
+    message.append(quick, button); refresh();
     button.addEventListener('click', () => service.open(binding));
     return control;
   }

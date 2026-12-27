@@ -123,6 +123,6 @@ test('touch starts the same deadline immediately after explicit activation', asy
   const p = setup(t, () => new Promise(() => {}));
   p.w.matchMedia = () => ({ matches: true });
   p.marker.dispatchEvent(new p.w.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
-  await p.advance(0); assert.equal(p.signals.length, 1); assert.ok(p.card().classList.contains('chat-citation-sheet'));
+  await p.advance(0); assert.equal(p.signals.length, 1); assert.ok(p.card().classList.contains('chat-citation-pop'));
   await p.advance(2000); assert.equal(p.signals[0].aborted, true); assert.match(p.card().textContent, /Keep this text/);
 });

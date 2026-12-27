@@ -6,7 +6,7 @@
 
 [在线体验](https://explorer-ai-qa-demo.vercel.app/) · [自己部署](#自己部署) · [接入主站](#接入知天下主站) · [最新版本](https://github.com/19Chris19/explorer-ai-qa-demo/releases/latest)
 
-这是一个**示例应用**：展示怎样用 IMApy 和 Provider，把 IMA 知识库做成面向用户的网站。当前版本 **v0.6.4**，配套 **Provider v0.8.2**。
+这是一个**示例应用**：展示怎样用 IMApy 和 Provider，把 IMA 知识库做成面向用户的网站。当前版本 **v0.7.0**，配套 **Provider v0.8.2**。
 
 ## 和 IMApy、Provider 的关系
 
@@ -18,26 +18,32 @@
 
 想在自己的代码里直接使用 IMA，看 IMApy；想给自己的网站或机器人接一个问答服务，看 Provider；想看成品长什么样，或照着改一个网站，用这个仓库。
 
-Provider 正在并入 IMApy，成为它的服务版。并入后的版本还没有做过真实验收，所以本仓库目前仍固定使用独立发布的 Provider v0.8.2。
+Provider 已并入 IMApy，成为它的服务版，现在有[测试版 0.9.0-alpha.2](https://github.com/19Chris19/IMApy/releases/tag/service-v0.9.0-alpha.2)。它还没有做过真实验收，所以本仓库仍固定使用独立发布的 Provider v0.8.2。
 
 ## 能做什么
 
-![欢迎页：推荐问题与输入栏](assets/readme/screenshots/welcome-desktop.png)
+![欢迎页：小星球坐在输入栏上，下面是按主题分好的推荐问题](assets/readme/screenshots/welcome-desktop.png)
 
-- **连续追问**：同一会话保留上下文，可以选择模型和快速／深度模式。
-- **边答边看**：回答逐字出现；往上翻时不会被拉回底部。
-- **看得到来源**：引用可以点开，表格可以复制或导出 CSV。
+- **连续追问**：同一会话保留上下文，输入栏里直接换模型和快速／深度模式。
+- **边答边看**：回答平稳地逐字出现，表格一行一行长出来；往上翻时不会被拉回底部。
+- **看得到进度**：小星球跟着真实步骤走，拿放大镜查资料、拿望远镜搜网页、拿铅笔写回答，并显示已找到几条资料。
+- **看得到来源**：点引用编号，就在旁边看到它支撑了哪句话；回答末尾列出全部参考资料。
 - **提前写下一问**：回答还没结束就能排队，同一会话最多 3 条，成功一条再发下一条。
-- **手机可用**：输入栏、引用和消息菜单按触屏调整过。
+- **小菜单不打断阅读**：历史、选项和模型都从点的地方弹出来，用完收回去。
 
-<details>
-<summary>看一个回答页面的例子</summary>
+![回答页：引用旁边直接显示被支撑的原句](assets/readme/screenshots/answer-desktop.png)
 
-![回答页：合成回答展示引用、表格工具和阅读布局](assets/readme/screenshots/answer-desktop.png)
+**手机上也按触屏重新排过，** 包括输入栏、引用、表格和菜单。真机还没有逐台验收。
 
-</details>
+<p align="center">
+  <img src="assets/readme/screenshots/welcome-phone.png" width="300" alt="手机首页：小星球、问候语和推荐问题">
+  &nbsp;&nbsp;
+  <img src="assets/readme/screenshots/answer-phone.png" width="300" alt="手机回答页：正文、引用编号和追问输入栏">
+</p>
 
-截图是 2026-10-15 的**合成演示**，不是真实 IMA 回答，也还没有当时之后新增的模型选择按钮。来源见[图片说明](assets/readme/ASSETS.md)。
+问候语和小星球的装扮会随时间、季节和节日变化，点它、拖它都有回应。
+
+截图是 2026-12-27 用新界面拍的**合成演示**，不是真实 IMA 回答。来源见[图片说明](assets/readme/ASSETS.md)。
 
 ## 它怎么工作
 
@@ -64,7 +70,7 @@ Provider 正在并入 IMApy，成为它的服务版。并入后的版本还没�
 
 ### Docker 安装
 
-**无需先手工部署两个仓库**，安装工具会取得匹配的 Provider。先检出 `v0.6.4`，再在 Mac 或 Linux 上执行：
+**无需先手工部署两个仓库**，安装工具会取得匹配的 Provider。先检出 `v0.7.0`，再在 Mac 或 Linux 上执行：
 
 ```sh
 sh onboard.sh doctor
@@ -102,7 +108,7 @@ Windows 把 `sh onboard.sh` 换成 `.\onboard.ps1`。
 | 已有验证记录 | 还没有验证 |
 | --- | --- |
 | macOS 上的真实问答与历史恢复 | 新账号从扫码到长期续期的全过程 |
-| v0.6.1 公网快速／深度两轮问答 | v0.6.4 的独立真实问答复验 |
+| v0.6.1 公网快速／深度两轮问答 | v0.7.0 的独立真实问答复验 |
 | ARM64 / AMD64 容器合成测试 | Windows 真机、Linux 服务器全流程 |
 | 桌面与模拟手机的界面测试 | iOS / Android 真机键盘与触控 |
 

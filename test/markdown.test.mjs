@@ -90,3 +90,22 @@ test('stable blocks retain their DOM identity as later stream content arrives', 
   assert.equal(element.firstElementChild, first);
   assert.match(element.innerHTML, /尾段/u);
 });
+
+test('the last long row stays in its table when text follows it', () => {
+  const cell = '一段足够长的单元格内容用来超过阈值'.repeat(2);
+  const html = render(`| 甲 | 乙 | 丙 | 丁 |\n| --- | --- | --- | --- |\n| ${cell} | ${cell} | ${cell} | 1 |\n\n后文`);
+  assert.equal(html.match(/<tr>/gu).length, 2); assert.doesNotMatch(html, /answer-table-fallback/u);
+  assert.match(html, /answer-table-wrap is-wide/u);
+  assert.doesNotMatch(render('| 甲 | 乙 |\n| --- | --- |\n| 1 | 2 |'), /is-wide/u);
+});
+
+test('growing text keeps the same elements, so a scrolled table or code block is not reset', () => {
+  const host = document.createElement('div');
+  update(host, '| 甲 | 乙 |\n| --- | --- |\n| 1 | 2 |');
+  const wrap = host.querySelector('.answer-table-wrap'), row = host.querySelector('tbody tr'); wrap.setAttribute('data-more', '');
+  update(host, '| 甲 | 乙 |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |');
+  assert.equal(host.querySelector('.answer-table-wrap'), wrap); assert.equal(host.querySelector('tbody tr'), row);
+  assert.equal(wrap.hasAttribute('data-more'), true); assert.equal(host.querySelectorAll('tbody tr').length, 2);
+  update(host, '一段**话**\n\n- 项'); const fresh = document.createElement('div'); update(fresh, '一段**话**\n\n- 项');
+  assert.equal(host.innerHTML, fresh.innerHTML);
+});

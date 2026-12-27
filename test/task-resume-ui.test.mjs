@@ -73,7 +73,7 @@ test('accepted queued question is visible before snapshot and hands off to one r
     assert.ok(Number(view.document.querySelector('.answer-lifecycle-details').textContent.match(/等待 ([\d.]+)/)?.[1]) >= 5);
     assert.doesNotMatch(view.document.querySelector('.answer-lifecycle-details').textContent, /已用时/);
     release(snapshot({ ...queued, status: 'running', trace: { dispatchedAt: Date.now() - 2000 } }, []));
-    await until(() => view.document.querySelector('.answer-lifecycle[data-status="connecting"]'));
+    await until(() => view.document.querySelector('.answer-lifecycle[data-status="retrieving"]'));
     assert.ok(Number(view.document.querySelector('.answer-lifecycle-details').textContent.match(/已用时 ([\d.]+)/)?.[1]) >= 2);
     live.push(delta(1, 'Synthetic answer'));
     live.push(done(2)); live.push(terminal(3));
@@ -109,7 +109,7 @@ test('queued cancellation has no execution timer or duplicate bubble', async () 
 });
 
 test('refresh running task restores server elapsed time and original question without POST', async () => {
-  const item = task(undefined, undefined, { createdAt: Date.now() - 30000, trace: { dispatchedAt: Date.now() - 20000 } });
+  const item = task(undefined, undefined, { sourceIntent: 'web', createdAt: Date.now() - 30000, trace: { dispatchedAt: Date.now() - 20000 } });
   const view = await openUi({ conversationId: item.conversationId, fetchImpl(url, options) {
     if (url.startsWith('/api/qa/tasks?')) return json({ tasks: [item] });
     if (url === `/api/qa/tasks/${item.id}`) return snapshot(item, []);
@@ -117,7 +117,7 @@ test('refresh running task restores server elapsed time and original question wi
     return conversations(url, options);
   } });
   try {
-    await until(() => view.document.querySelector('.answer-lifecycle[data-status="connecting"]'));
+    await until(() => view.document.querySelector('.answer-lifecycle[data-status="searching"]'));
     const details = view.document.querySelector('.answer-lifecycle-details').textContent;
     assert.match(details, /等待 10(?:\.0)? 秒/);
     assert.ok(Number(details.match(/已用时 ([\d.]+)/)?.[1]) >= 20);
@@ -185,7 +185,7 @@ test('answer lifecycle becomes generating with text and stays generating across 
     await eventually(() => reads >= 2);
     assert.equal(view.document.querySelector('.answer-lifecycle').dataset.status, 'generating');
     view.document.querySelector('#languageButton').click();
-    await eventually(() => view.document.querySelector('.answer-lifecycle-label').textContent === 'Generating the answer');
+    await eventually(() => view.document.querySelector('.answer-lifecycle-label').textContent === 'Writing the answer');
     assert.equal(view.document.querySelectorAll('.message.assistant').length, 1);
     assert.equal(posts(view).length, 0);
   } finally { view.close(); }

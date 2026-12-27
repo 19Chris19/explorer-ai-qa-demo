@@ -19,7 +19,7 @@ function answerSelection(root) {
 }
 
 export function createSelectionCopy(root, {
-  getLabel,
+  getLabel, onAsk = null,
   writeText = text => root.ownerDocument.defaultView.navigator.clipboard.writeText(text),
   schedule = (fn, ms) => root.ownerDocument.defaultView.setTimeout(fn, ms),
   cancel = id => root.ownerDocument.defaultView.clearTimeout(id),
@@ -27,18 +27,23 @@ export function createSelectionCopy(root, {
   const doc = root.ownerDocument, win = doc.defaultView;
   const toolbar = doc.createElement('div'); toolbar.className = 'selection-copy-toolbar'; toolbar.hidden = true;
   toolbar.setAttribute('role', 'group');
-  const button = doc.createElement('button'); button.type = 'button'; button.className = 'icon-button selection-copy-button';
+  const button = doc.createElement('button'); button.type = 'button'; button.className = 'icon-button selection-copy-button selection-action';
   const icon = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
   icon.classList.add('icon'); icon.setAttribute('aria-hidden', 'true');
-  const use = doc.createElementNS('http://www.w3.org/2000/svg', 'use'); icon.append(use); button.append(icon);
+  const use = doc.createElementNS('http://www.w3.org/2000/svg', 'use'); icon.append(use);
+  const caption = doc.createElement('span'); button.append(icon, caption);
+  const ask = doc.createElement('button'); ask.type = 'button'; ask.className = 'icon-button selection-action'; ask.hidden = !onAsk;
+  const askIcon = icon.cloneNode(true), askCaption = doc.createElement('span'); ask.append(askIcon, askCaption);
   const status = doc.createElement('span'); status.className = 'selection-copy-status'; status.setAttribute('role', 'status');
-  toolbar.append(button, status); doc.body.append(toolbar);
+  toolbar.append(button, ask, status); doc.body.append(toolbar);
   const prefix = doc.querySelector('meta[name="qa-asset-prefix"]')?.content || '';
   let current = null, blocked = null, selecting = false, pending = false, feedback = '', timer = 0, revision = 0, destroyed = false;
   const labels = () => {
     toolbar.dataset.feedback = feedback;
     const label = getLabel(feedback === 'copied' ? 'copied' : 'copySelection');
     toolbar.setAttribute('aria-label', getLabel('selectionActions'));
+    caption.textContent = getLabel(feedback === 'copied' ? 'copied' : 'copyShort'); askCaption.textContent = getLabel('askSelection');
+    askIcon.firstElementChild.setAttribute('href', `${prefix}/icons.svg#quote`);
     button.setAttribute('aria-label', label); button.title = label; button.disabled = pending;
     use.setAttribute('href', `${prefix}/icons.svg#${feedback === 'copied' ? 'check' : 'copy'}`);
     status.textContent = feedback ? getLabel(feedback) : '';
@@ -92,6 +97,11 @@ export function createSelectionCopy(root, {
     } finally {
       if (!destroyed && activeRevision === revision) { pending = false; labels(); position(); }
     }
+  });
+  ask.addEventListener('click', () => {
+    if (!current) return;
+    const text = current.text;
+    hide(); win.getSelection()?.removeAllRanges(); onAsk(text);
   });
   const down = event => {
     if (toolbar.contains(event.target)) {

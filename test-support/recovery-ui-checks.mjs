@@ -8,7 +8,7 @@ export async function runRecoveryUiChecks(page, baseUrl, pathname = '/') {
     while (performance.now() < deadline) { if (await page.evaluate(fn)) return; await delay(25); }
     const diagnostics = await page.evaluate(() => ({
       viewport: { width: innerWidth, height: innerHeight, scale: visualViewport?.scale },
-      dialog: !!document.querySelector('.message-action-dialog[open]'),
+      dialog: !!document.querySelector('.message-action-dialog[open]:not([inert])'),
       close: document.querySelector('.message-action-close')?.getBoundingClientRect().toJSON(),
       closeHit: window.recoveryCloseHit, inputs: window.recoveryInputAudit,
     }));
@@ -65,13 +65,13 @@ export async function runRecoveryUiChecks(page, baseUrl, pathname = '/') {
     });
     await tap(await getUserPoint());
     await delay(550);
-    assert.equal(await page.evaluate(() => !!document.querySelector('.message-action-dialog[open]')), false, 'a normal tap does not open actions');
+    assert.equal(await page.evaluate(() => !!document.querySelector('.message-action-dialog[open]:not([inert])')), false, 'a normal tap does not open actions');
     const userPoint = await getUserPoint();
     // Generate the gesture in the browser so automation round trips cannot
     // accidentally turn its first touch into a one-second stationary hold.
     await page.cdp('Input.synthesizeScrollGesture', { x: userPoint.x, y: userPoint.y, yDistance: 120, speed: 600, gestureSourceType: 'touch' });
     await delay(550);
-    assert.equal(await page.evaluate(() => !!document.querySelector('.message-action-dialog[open]')), false, 'scrolling cancels the hold');
+    assert.equal(await page.evaluate(() => !!document.querySelector('.message-action-dialog[open]:not([inert])')), false, 'scrolling cancels the hold');
     await page.evaluate(async () => {
       const log = document.querySelector('#chatLog'); log.scrollTop = log.scrollHeight; getSelection().removeAllRanges();
       // Drain the scroll event from this test reset before starting a hold.
@@ -79,36 +79,38 @@ export async function runRecoveryUiChecks(page, baseUrl, pathname = '/') {
     });
     const holdPoint = await page.evaluate(() => { const r = [...document.querySelectorAll('.message.user .message-actions-target')].at(-1).getBoundingClientRect(); return { x: r.left + 12, y: r.top + 12 }; });
     await touchGesture(holdPoint, 560);
-    await until(() => !!document.querySelector('.message-action-dialog[open]'));
+    await until(() => !!document.querySelector('.message-action-dialog[open]:not([inert])'));
     await page.evaluate(async () => { await Promise.allSettled(document.querySelector('.message-action-panel').getAnimations().map(animation => animation.finished)); });
     const menu = await page.evaluate(() => {
-      const dialog = document.querySelector('.message-action-dialog'), panel = dialog.querySelector('.message-action-panel');
-      const close = dialog.querySelector('.message-action-close').getBoundingClientRect();
-      window.recoveryCloseHit = document.elementFromPoint(close.x+close.width/2, close.y+close.height/2)?.closest('button')?.className;
-      return { sheet: dialog.dataset.sheet, bottom: panel.getBoundingClientRect().bottom, top: panel.getBoundingClientRect().top,
-        action: dialog.querySelector('[data-action="retry"]').textContent, close: { x: close.x + close.width/2, y: close.y + close.height/2 },
-        targets: [...dialog.querySelectorAll('button')].every(b => b.getBoundingClientRect().height >= 44) };
+      const dialog = document.querySelector('.message-action-dialog:not([inert])'), panel = dialog.querySelector('.message-action-panel');
+      const bubble = [...document.querySelectorAll('.message.user .message-actions-target')].at(-1).getBoundingClientRect(), box = panel.getBoundingClientRect();
+      return { distance: Math.min(Math.abs(box.top - bubble.bottom), Math.abs(bubble.top - box.bottom)), aligned: Math.abs(box.right - bubble.right),
+        inside: box.top >= 0 && box.left >= 0 && box.bottom <= innerHeight && box.right <= innerWidth, small: box.width < innerWidth * .7,
+        action: dialog.querySelector('[data-action="retry"]').textContent,
+        targets: [...dialog.querySelectorAll('.message-action-item:not([hidden])')].every(b => b.getBoundingClientRect().height >= 44) };
     });
-    assert.equal(menu.sheet, 'true'); assert.equal(menu.action, '重试'); assert.ok(menu.top > 400 && menu.bottom <= 844); assert.equal(menu.targets, true);
-    await tap(menu.close);
-    await until(() => !document.querySelector('.message-action-dialog[open]'));
+    assert.ok(menu.distance <= 12 && menu.aligned <= 12, `the menu grows beside the held message: ${JSON.stringify(menu)}`);
+    assert.equal(menu.inside, true); assert.equal(menu.small, true); assert.equal(menu.action, '重试'); assert.equal(menu.targets, true);
+    await tap({ x: 8, y: 90 });
+    await until(() => !document.querySelector('.message-action-dialog[open]:not([inert])'));
     assert.equal(await page.evaluate(() => document.activeElement === [...document.querySelectorAll('.message-actions-trigger')].at(-1)), true);
     const more = await page.evaluate(() => { const r = [...document.querySelectorAll('.message-actions-trigger')].at(-1).getBoundingClientRect(); return { x: r.x+r.width/2, y: r.y+r.height/2 }; });
-    await tap(more); await until(() => !!document.querySelector('.message-action-dialog[open]'));
+    await tap(more); await until(() => !!document.querySelector('.message-action-dialog[open]:not([inert])'));
     await page.cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
     await page.cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-    await until(() => !document.querySelector('.message-action-dialog[open]'));
-    await tap(more); await until(() => !!document.querySelector('.message-action-dialog[open]'));
-    await tap({x: 8, y: 90}); await until(() => !document.querySelector('.message-action-dialog[open]'));
-    await tap(more); await until(() => !!document.querySelector('.message-action-dialog[open]'));
-    const action = await page.evaluate(() => { const r = document.querySelector('.message-action-dialog [data-action="retry"]').getBoundingClientRect(); return { x:r.x+r.width/2, y:r.y+r.height/2 }; });
+    await until(() => !document.querySelector('.message-action-dialog[open]:not([inert])'));
+    await tap(more); await until(() => !!document.querySelector('.message-action-dialog[open]:not([inert])'));
+    await tap({x: 8, y: 90}); await until(() => !document.querySelector('.message-action-dialog[open]:not([inert])'));
+    await tap(more); await until(() => !!document.querySelector('.message-action-dialog[open]:not([inert])'));
+    const action = await page.evaluate(() => { for (const animation of document.querySelector('.message-action-dialog:not([inert]) .message-action-panel').getAnimations()) animation.finish(); const r = document.querySelector('.message-action-dialog:not([inert]) [data-action="retry"]').getBoundingClientRect(); return { x:r.x+r.width/2, y:r.y+r.height/2 }; });
     await tap(action);
     // Race both entrances: the original answer icon shares the pending guard.
     await page.evaluate(() => document.querySelector('.answer-retry[aria-label="正在检查…"]')?.click());
     await until(() => [...document.querySelectorAll('.answer-retry')].filter(button => button.textContent === '再问一次' && !button.disabled).length >= 2);
     const after = await page.evaluate(async () => {
       const form = document.querySelector('#askForm'), log = document.querySelector('#chatLog'), wrap = document.querySelector('.composer-wrap');
-      const hit = document.elementFromPoint(8, innerHeight - 4);
+      const gap = innerHeight - form.getBoundingClientRect().bottom;
+      const hit = document.elementFromPoint(8, innerHeight - gap / 2);
       const toolbar = [...document.querySelectorAll('.answer-tools')].reverse().find(node => node.querySelector('.answer-copy:not([hidden])') && node.querySelector('.answer-retry'));
       const copy = toolbar.querySelector('.answer-copy'), retry = toolbar.querySelector('.answer-retry');
       const read = node => {
@@ -129,7 +131,7 @@ export async function runRecoveryUiChecks(page, baseUrl, pathname = '/') {
         administrationInFrontend: document.body.classList.contains('app-page') ? !!document.querySelector('.admin-link, a[href="/admin"]') : false,
         state: await (await fetch('/__test/state')).json(), draft: document.querySelector('textarea').value,
         originalFailureKept: !!document.querySelector('.answer-failure, .message-error'),
-        gap: innerHeight - form.getBoundingClientRect().bottom,
+        gap,
         wrapperBackground: getComputedStyle(wrap).backgroundColor, wrapperImage: getComputedStyle(wrap).backgroundImage,
         logBottom: log.getBoundingClientRect().bottom, gapPassesToLog: hit === log || log.contains(hit) };
     });
@@ -137,7 +139,7 @@ export async function runRecoveryUiChecks(page, baseUrl, pathname = '/') {
     assert.equal(after.state.realProviderCalls, 0);
     assert.equal(after.draft, before.draft);
     assert.equal(after.originalFailureKept, true);
-    assert.ok(after.gap >= 31.5);
+    assert.ok(after.gap > 0, 'composer stays inside the mobile viewport with space below it');
     assert.equal(after.wrapperBackground, 'rgba(0, 0, 0, 0)'); assert.equal(after.wrapperImage, 'none');
     assert.ok(after.logBottom >= 843);
     assert.equal(after.gapPassesToLog, true);

@@ -2,15 +2,19 @@ import { createQuestionRotation } from './question-rotation.mjs';
 import { createPromptSparks } from './prompt-sparks.mjs';
 import { inspectSourceEvidence } from './source-evidence.mjs';
 import { lifecycleView, taskLifecycleTiming, elapsedLifecycleTiming } from './turn-lifecycle.mjs';
-import { createAnswerProcess } from './answer-process.mjs';
+import { createAnswerProcess, createAnswerTrail } from './answer-process.mjs';
 import { createMessageShapes } from './message-shape.mjs';
 import { resizeComposer, observeComposerWidth } from './composer-shape.mjs';
-import { composerControlState, providerAccessState } from './composer-controls.mjs';
+import { canStillAnswer, composerControlState, providerAccessState } from './composer-controls.mjs';
 import { createAnswerCopy } from './answer-copy.mjs';
 import { createSelectionCopy } from './selection-copy.mjs';
 import { createHostBridge } from './host-bridge.mjs';
 import { createTaskClient, createTaskStore, isTerminalTask, createFrameUpdater } from './task-stream.mjs';
 import { playSendMotion } from './send-motion.mjs';
+import { labels } from './labels.mjs';
+import { greeting, occasion, subtitle } from './greeting.mjs';
+import { createCompanion } from './companion.mjs';
+import { createStreamReveal, softenTail } from './stream-reveal.mjs';
 
 const assetPrefix = document.querySelector('meta[name="qa-asset-prefix"]')?.content || '';
 const sitePath = path => `${assetPrefix}${path}`;
@@ -40,15 +44,25 @@ const moreMenu = document.querySelector('#moreMenu');
 const suggestionStrip = document.querySelector('#suggestionStrip');
 const suggestionList = document.querySelector('#suggestionList');
 const suggestionMotion = { expand: 520, flight: 620, settle: 420 };
+const spring = 'cubic-bezier(.22, 1, .36, 1)';
+const questionLimit = 2000;
+const composerCount = document.querySelector('#composerCount');
+const navToggle = document.querySelector('#navToggle');
+const companion = createCompanion(document, { reduced: reducedMotion, locale: () => ui.locale, onGift: () => {
+  const cards = [...suggestionList.querySelectorAll('.suggestion-question')];
+  if (!cards.length || question.value.trim()) return false;
+  cards[Math.floor(Math.random() * cards.length)].click();
+} });
+const companionPerch = document.querySelector('#companionPerch');
+companionPerch.append(companion.element, companion.bubble);
+const phone = window.matchMedia('(max-width:640px)');
 const webSearchButton = document.querySelector('#webSearchButton');
+const readCatalog = id => api(sitePath('/api/qa/chat-capabilities') + (id ? '?conversationId=' + encodeURIComponent(id) : ''),
+  { signal: AbortSignal.timeout(15000) });
 const modelPicker = globalThis.ChatModelPicker.create({mount:document.querySelector('.composer-tools'),
-  load: async id => {
-    const read = () => api(sitePath('/api/qa/chat-capabilities') + (id ? '?conversationId=' + encodeURIComponent(id) : ''),
-      { signal: AbortSignal.timeout(15000) });
-    // Without a catalog no question can be sent, so one dropped read is retried.
-    try { return await read(); } catch { return read(); }
-  },
-  notice: text => status(text, true), webRequested: () => state.webRequested});
+  // Without a catalog no question can be sent, so one dropped read is retried.
+  load: async id => { try { return await readCatalog(id); } catch { return readCatalog(id); } },
+  notice: text => status(text, true), webRequested: () => state.webRequested, locale: () => ui.locale});
 
 const webIntentLabel = document.querySelector('#webIntentLabel');
 const composerSparks = createPromptSparks(document.querySelector('#composerSparks'), { root: form });
@@ -90,58 +104,11 @@ const ui = {
   locale: localStorage.getItem(storageKey('qa-ui-locale')) === 'en' ? 'en' : 'zh',
   color: ['blue', 'teal', 'graphite'].includes(localStorage.getItem(storageKey('qa-ui-color'))) ? localStorage.getItem(storageKey('qa-ui-color')) : 'blue',
   dark: localStorage.getItem(storageKey('qa-ui-dark')) === 'true',
-};
-const labels = {
-  zh: {
-    myNav: '我的创作', uploadNav: '上传作品', contestNav: '创作大赛', videoNav: '视频渲染', award: '奖', mainSiteLogin: '登录',
-    qaNav: 'AI 问答', worldNav: '3DGS世界', computeNav: '免费计算', guideNav: '创作指南', aboutNav: '关于我们',
-    newChat: '新建对话', recentChats: '最近对话', moreOptions: '更多选项', historyClose: '关闭最近对话', language: '语言', themeColor: '主题色', darkMode: '深色模式', serviceStatus: '服务状态', historyFoot: '对话记录保留 7 天。',
-    titleLead: '你的 3DGS 疑问', titleSubject: '随时来聊', intro: '由一线 3DGS 社群的真实交流与持续积累的实战经验驱动', placeholder: '输入你的 3DGS 问题', followUp: '继续追问',
-    toDark: '切换深色模式', toLight: '切换浅色模式',
-    searchHistory: '搜索对话', noHistory: '还没有对话', noMatches: '没有匹配的对话', newConversation: '新对话', deleteConfirm: '确定删除这段对话吗？',
-    disclaimer: '回答可能不完整，请自行核对重要信息。', siteVersion: '网站版本', siteSource: '网站源码', aboutDemo: '这是一个示例网站，用 IMApy 和 Provider 接入 IMA 知识库。', webRequested: '本轮请求联网', webIntentOn: '本轮将请求联网',
-    webEvidence: '已取得可验证网页来源 {count} 条', webNoEvidence: '已请求联网 · 未取得可验证网页来源', evidenceUnverified: '来源信息无法验证',
-    webSources: '网页来源 {count} 条',
-    ready: '可以提问', verified: '可以提问', noCapacity: '现在没有可用的问答账号，请稍后再试', noCredentials: '问答服务还没有接入账号', incompatible: '网站和问答服务的版本不匹配', offline: '暂时连不上问答服务，请稍后再试', checking: '正在检查连接',
-    jumpLatest: '回到最新', sendQuestion: '发送问题', preparingConversation: '正在准备会话…', sendingQuestion: '正在发送问题…', queueSubmitting: '正在加入队列…', stopAnswer: '停止回答', enqueueQuestion: '加入队列', queued: '排队中', paused: '上一轮未完成，已暂停', starting: '即将回答', editQueued: '编辑待发问题', deleteQueued: '删除待发问题', saveQueued: '保存修改', cancelEdit: '取消编辑',
-    copyAnswer: '复制回答 Markdown', copyPartial: '复制已收到的部分回答', copied: '已复制', copyFailed: '复制失败，请选择下面的文字复制', closeCopyText: '关闭可复制文字',
-    copySelection: '复制选中文字', selectionActions: '选中文字操作', selectionCopyFailed: '复制失败，可选择下方文字复制',
-    taskReconnecting: '连接暂时中断，正在恢复同一任务。已收到的内容会保留，无需重新提交。',
-    taskConfirming: '上条提交尚未确认。可直接输入新问题，在新对话中发送。',
-    taskFailed: '回答未完成，请重试。', taskCancelled: '已停止回答。',
-    taskIndeterminate: '结果尚无法确认，请先检查原任务。',
-    taskUnavailable: '暂时无法恢复任务，请稍后从最近对话重新打开。请勿重复提交。',
-    taskPartial: '任务已结束，但回答正文尚不完整。请稍后重新打开最近对话，勿重复提交。',
-    taskDone: '回答已完成', taskConnecting: '正在连接知识库…', taskGenerating: '正在生成回答…',
-    taskQueued: '正在排队，等待可用处理额度…', taskStopping: '正在确认停止结果…', queueAdded: '下一问已加入队列',
-  },
-  en: {
-    myNav: 'My creations', uploadNav: 'Upload', contestNav: 'Contest', videoNav: 'Video rendering', award: 'Prize', mainSiteLogin: 'Sign in',
-    qaNav: 'AI Q&A', worldNav: '3DGS World', computeNav: 'Free Compute', guideNav: 'Guide', aboutNav: 'About',
-    newChat: 'New conversation', recentChats: 'Recent conversations', moreOptions: 'More options', historyClose: 'Close recent conversations', language: 'Language', themeColor: 'Accent color', darkMode: 'Dark mode', serviceStatus: 'Service status', historyFoot: 'Conversations are kept for 7 days.',
-    titleLead: 'Have a 3DGS question', titleSubject: "Let's talk", intro: 'Powered by real 3DGS community conversations and a growing body of hands-on experience', placeholder: 'Ask a 3DGS question', followUp: 'Ask a follow-up',
-    toDark: 'Switch to dark mode', toLight: 'Switch to light mode',
-    searchHistory: 'Search conversations', noHistory: 'No conversations yet', noMatches: 'No matching conversations', newConversation: 'New conversation', deleteConfirm: 'Delete this conversation?',
-    disclaimer: 'Answers may be incomplete. Verify important details.', siteVersion: 'Site version', siteSource: 'Site source', aboutDemo: 'An example site that connects to an IMA knowledge base through IMApy and the Provider.', webRequested: 'Request web sources for this turn', webIntentOn: 'Web sources requested for this turn',
-    webEvidence: 'Verified web sources: {count}', webNoEvidence: 'Web requested · no verifiable web sources found', evidenceUnverified: 'Source evidence could not be verified',
-    webSources: 'Web sources: {count}',
-    ready: 'Ready', verified: 'Ready', noCapacity: 'No Q&A account is available right now. Please try again later.', noCredentials: 'The Q&A service has no account yet', incompatible: 'The site and Q&A service versions do not match', offline: 'Cannot reach the Q&A service. Please try again later.', checking: 'Checking connection',
-    jumpLatest: 'Jump to latest', sendQuestion: 'Send question', preparingConversation: 'Preparing conversation…', sendingQuestion: 'Sending question…', queueSubmitting: 'Adding to queue…', stopAnswer: 'Stop answer', enqueueQuestion: 'Queue next', queued: 'Queued', paused: 'Paused after an incomplete turn', starting: 'Starting next answer', editQueued: 'Edit queued question', deleteQueued: 'Remove queued question', saveQueued: 'Save changes', cancelEdit: 'Cancel editing',
-    copyAnswer: 'Copy answer Markdown', copyPartial: 'Copy received partial answer', copied: 'Copied', copyFailed: 'Copy failed; select the text below to copy', closeCopyText: 'Close selectable text',
-    copySelection: 'Copy selected text', selectionActions: 'Selected text actions', selectionCopyFailed: 'Copy failed; select the text below',
-    taskReconnecting: 'Connection interrupted. Reconnecting to the same task; received text is kept. No need to resubmit.',
-    taskConfirming: 'Previous submission unconfirmed. You can send a new question in a new chat.',
-    taskFailed: 'Answer incomplete. Please retry.', taskCancelled: 'Answer stopped.',
-    taskIndeterminate: 'The task outcome is uncertain. Received text is kept; please do not resubmit.',
-    taskUnavailable: 'The task cannot be restored right now. Reopen it from recent conversations later; please do not resubmit.',
-    taskPartial: 'The task ended, but its answer is not yet complete. Reopen recent conversations later; please do not resubmit.',
-    taskDone: 'Answer complete', taskConnecting: 'Connecting to the knowledge base…', taskGenerating: 'Generating answer…',
-    taskQueued: 'Queued; waiting for available capacity…', taskStopping: 'Confirming cancellation…', queueAdded: 'Next question queued',
-  },
+  nav: localStorage.getItem(storageKey('qa-ui-nav')) !== 'collapsed',
 };
 function t(key) { return labels[ui.locale][key] || key; }
 
-const selectionCopy = createSelectionCopy(log, { getLabel: t });
+const selectionCopy = createSelectionCopy(log, { getLabel: t, onAsk: askAboutSelection });
 applyPreferences();
 resizeQuestion();
 observeComposerWidth(question, resizeQuestion);
@@ -163,7 +130,14 @@ function applyPreferences() {
   document.querySelectorAll('[data-color-option]').forEach(button => {
     button.setAttribute('aria-pressed', String(button.dataset.colorOption === ui.color));
   });
+  document.body.classList.toggle('nav-collapsed', !ui.nav);
+  navToggle.setAttribute('aria-expanded', String(ui.nav));
+  navToggle.setAttribute('aria-label', t(ui.nav ? 'hideNav' : 'showNav'));
+  navToggle.title = t(ui.nav ? 'hideNav' : 'showNav');
+  companion.element.setAttribute('aria-label', t('companion'));
+  companion.element.title = '';
   updateQuestionPlaceholder();
+  modelPicker.render();
   updateSendButton();
   renderQueue();
   historySearch.placeholder = t('searchHistory');
@@ -209,6 +183,46 @@ function restoreHeaderFocus(target = moreToggle) {
   else target.focus();
 }
 
+navToggle.addEventListener('click', () => {
+  const moving = [log.firstElementChild, document.querySelector('#composerExpanded'), document.querySelector('.top-nav')].filter(Boolean);
+  const before = moving.map(element => element.getBoundingClientRect().left);
+  ui.nav = !ui.nav;
+  localStorage.setItem(storageKey('qa-ui-nav'), ui.nav ? 'open' : 'collapsed');
+  applyPreferences();
+  if (reducedMotion()) return;
+  moving.forEach((element, index) => {
+    const shift = before[index] - element.getBoundingClientRect().left;
+    if (Math.abs(shift) > 1) element.animate?.([{ transform: `translateX(${shift}px)` }, { transform: 'none' }], { duration: 460, easing: spring });
+  });
+});
+document.querySelector('#suggestionRefresh').addEventListener('click', () => { renderSuggestions(true); companion.play('hop'); });
+
+function askAboutSelection(text) {
+  const excerpt = text.replace(/\s+/gu, ' ').trim();
+  const lead = t('quoteLead').replace('{text}', () => excerpt.length > 160 ? `${excerpt.slice(0, 160)}…` : excerpt);
+  setDraft(lead + question.value);
+}
+
+function setDraft(text) {
+  interruptSendMotion(); clearSuggestionMotion();
+  question.value = text;
+  resizeQuestion({ animate: true }); updateSendButton();
+  question.focus({ preventScroll: true });
+  question.setSelectionRange(text.length, text.length);
+}
+
+// The planet watches the pointer, then the words being written.
+let gazeFrame = 0;
+document.addEventListener('pointermove', event => {
+  if (gazeFrame || event.pointerType !== 'mouse' || !main.classList.contains('is-empty') || question.value) return;
+  gazeFrame = requestAnimationFrame(() => {
+    companion.wake();
+    gazeFrame = 0;
+    const box = companion.element.getBoundingClientRect();
+    companion.look((event.clientX - box.left - box.width / 2) / 260, (event.clientY - box.top - box.height / 2) / 200);
+  });
+}, { passive: true });
+
 document.querySelector('#newChat').addEventListener('click', async () => {
   interruptSendMotion();
   try {
@@ -225,12 +239,14 @@ moreToggle.addEventListener('click', event => {
   moreToggle.setAttribute('aria-expanded', 'true');
   if (event.detail === 0) document.querySelector('#languageButton').focus();
 });
-document.querySelector('#showHistory').addEventListener('click', () => {
+document.querySelector('#showHistory').addEventListener('click', event => {
   closeMore();
   if (!history.hidden) return closeHistory({ restore: true });
   history.hidden = false;
   document.querySelector('#showHistory').setAttribute('aria-expanded', 'true');
-  historySearch.focus();
+  // A keyboard should not cover the list on a phone before anyone asks to search.
+  if (event.detail && window.matchMedia('(hover: none)').matches) document.querySelector('#historyClose').focus({ preventScroll: true });
+  else historySearch.focus();
 });
 document.querySelector('#historyClose').addEventListener('click', () => closeHistory({ restore: true }));
 historySearch.addEventListener('input', renderConversationList);
@@ -277,7 +293,7 @@ suggestionStrip.addEventListener('focusout', event => {
 suggestionList.addEventListener('click', event => {
   const button = event.target.closest('[data-question-id]');
   if (!button || state.suggestionSelected || state.composing || question.value.trim()) return;
-  const sourceText = button.querySelector('span:first-child') || button;
+  const sourceText = button.querySelector('.suggestion-text') || button;
   const source = sourceText.getBoundingClientRect();
   const computed = window.getComputedStyle(sourceText);
   const style = { font: computed.font, fontSize: computed.fontSize, lineHeight: computed.lineHeight, color: computed.color };
@@ -298,7 +314,12 @@ suggestionList.addEventListener('click', event => {
 });
 question.addEventListener('focus', updateCarouselTimer);
 question.addEventListener('blur', updateCarouselTimer);
-question.addEventListener('keydown', () => { interruptSuggestionMotion(); interruptSendMotion(); });
+question.addEventListener('keydown', event => {
+  interruptSuggestionMotion(); interruptSendMotion();
+  if (event.key !== 'ArrowUp' || question.value || event.isComposing) return;
+  const last = [...log.querySelectorAll('.message.user .message-content')].at(-1)?.textContent;
+  if (last) { event.preventDefault(); setDraft(last); }
+});
 question.addEventListener('pointerdown', () => { interruptSuggestionMotion(); interruptSendMotion(); });
 question.addEventListener('compositionstart', () => { clearSuggestionMotion(); interruptSendMotion(); state.composing = true; updateCarouselTimer(); });
 question.addEventListener('compositionend', () => { state.composing = false; updateSuggestionVisibility(); updateCarouselTimer(); });
@@ -313,6 +334,12 @@ question.addEventListener('input', () => {
   }
   updateSuggestionVisibility();
   resizeQuestion({ animate: true }); updateSendButton(); updateCarouselTimer();
+  companion.wake();
+  companion.write(question.value.trim().length > 3);
+  if (question.value) {
+    companion.look(Math.min(1, question.value.length / 26) * 1.1 - 1, .9);
+    document.querySelector('.snowcap')?.classList.add('is-shaken');
+  } else companion.look();
 });
 document.addEventListener('visibilitychange', updateCarouselTimer);
 
@@ -320,31 +347,20 @@ document.addEventListener('visibilitychange', updateCarouselTimer);
 function installMobileEditor() {
   const viewport = window.visualViewport;
   const narrow = window.matchMedia('(max-width:640px), (max-width:900px) and (max-height:500px)');
-  let lift;
   function position() {
     const editing = narrow.matches && document.activeElement === question;
-    const entering = editing && !document.body.hasAttribute('data-mobile-editor')
-      && !suggestionStrip.hidden && !state.suggestionSelected;
-    const previousTop = entering ? suggestionStrip.getBoundingClientRect().top : 0;
     document.body.toggleAttribute('data-mobile-editor', editing);
-    if (!editing) { lift?.cancel(); return; }
+    if (!editing) return;
     const bottom = viewport ? Math.max(0, innerHeight - viewport.offsetTop - viewport.height) : 0;
     const style = document.body.style;
     style.setProperty('--editor-bottom', bottom + 'px');
     style.setProperty('--editor-gap', bottom ? '8px' : 'max(8px, env(safe-area-inset-bottom))');
     style.setProperty('--editor-text-limit', Math.max(26, Math.min(160, (innerHeight - bottom) * .32)) + 'px');
     style.setProperty('--editor-height', form.offsetHeight + 'px');
-    const headerBottom = document.querySelector('.site-header')?.getBoundingClientRect().bottom || 0;
-    const space = form.getBoundingClientRect().top - Math.max(0, headerBottom, viewport?.offsetTop || 0) - 16;
-    style.setProperty('--editor-suggestions-height', Math.max(0, space) + 'px');
-    if (entering && space > 0 && !reducedMotion()) {
-      const offset = previousTop - suggestionStrip.getBoundingClientRect().top;
-      lift = suggestionStrip.animate([
-        { transform: 'translateY(' + offset + 'px)', opacity: .7 },
-        { transform: 'translateY(0)', opacity: 1 }
-      ], { duration: 520, easing: 'cubic-bezier(.22,1,.36,1)' });
-    }
+    style.setProperty('--editor-top', (viewport?.offsetTop || 0) + 'px');
   }
+  // Choosing a model, web search or a suggestion keeps the keyboard where it is.
+  form.querySelector('.composer-tools').addEventListener('mousedown', event => { if (narrow.matches && document.activeElement === question) event.preventDefault(); });
   suggestionList.addEventListener('pointerdown', event => {
     if (narrow.matches && document.activeElement === question && event.target.closest('button')) event.preventDefault();
   });
@@ -361,12 +377,14 @@ window.addEventListener('resize', interruptSendMotion);
 window.visualViewport?.addEventListener('resize', interruptSendMotion);
 log.addEventListener('wheel', interruptSendMotion, { passive: true });
 log.addEventListener('touchstart', interruptSendMotion, { passive: true });
-log.addEventListener('scroll', () => activeSendMotion?.checkPosition?.(), { passive: true });
 new ResizeObserver(() => {
   if (main.classList.contains('is-empty')) return;
-  const clearance = Math.ceil(composerWrap.getBoundingClientRect().height + 24);
-  log.style.setProperty('--composer-clearance', `${clearance}px`);
-  if (state.followLatest) requestAnimationFrame(scrollBottom);
+  requestAnimationFrame(() => {
+    const clearance = Math.ceil(composerWrap.getBoundingClientRect().height + 24);
+    log.style.setProperty('--composer-clearance', `${clearance}px`);
+    reserveTurn();
+    if (state.followLatest) scrollBottom();
+  });
 }).observe(composerWrap);
 document.addEventListener('pointerdown', event => {
   if (!event.target.closest('#moreMenu, #moreToggle')) closeMore();
@@ -389,7 +407,7 @@ sendButton.addEventListener('click', async () => {
 });
 form.addEventListener('submit', event => { event.preventDefault(); void submitQuestion(); });
 question.addEventListener('keydown', event => {
-  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); void submitQuestion(); }
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); void submitQuestion(); }
 });
 
 void init();
@@ -413,6 +431,7 @@ async function checkHealth() {
     updateWebIntentControl();
     state.access = providerAccessState(response.ok, data);
     if (response.ok && !state.durableTasksSupported) state.access = 'incompatible';
+    if (state.access === 'noCapacity' && canStillAnswer(await readCatalog(state.conversationId).catch(() => null))) state.access = 'ready';
     const ready = state.access === 'ready';
     const text = ready ? (data.lastRealSuccessAt ? t('verified') : t('ready')) : t(state.access);
     const title = ready ? `原生知识库 Agent 容量 ${data.capacity}；${data.lastRealSuccessAt ? '最近一次真实回答已完成' : '尚无本次运行中的真实回答记录'}` : '';
@@ -425,6 +444,7 @@ async function checkHealth() {
     updateWebIntentControl();
     setConnection(t('offline'), false);
   }
+  companion.setAvailable(state.access === 'ready');
   accessNote.textContent = ['ready', 'checking'].includes(state.access) ? '' : t(state.access);
   accessNote.hidden = !accessNote.textContent;
   updateSendButton();
@@ -484,7 +504,15 @@ function renderConversationList() {
       empty.textContent = search ? t('noMatches') : t('noHistory');
       list.append(empty);
     }
+    let group = '';
     for (const item of filtered) {
+      const age = Date.now() - (new Date(item.updatedAt || 0).getTime() || 0);
+      const next = new Date(item.updatedAt || 0).toDateString() === new Date().toDateString() ? 'today' : age < 7 * 864e5 ? 'week' : 'earlier';
+      if (next !== group) {
+        group = next;
+        const heading = document.createElement('p'); heading.className = 'conversation-group'; heading.textContent = t(group);
+        list.append(heading);
+      }
       const row = document.createElement('div'); row.className = `conversation-item ${item.conversationId === (archiveConversationId || state.conversationId) ? 'active' : ''}`;
       const open = document.createElement('button'); open.type = 'button'; open.className = 'conversation-open';
       open.textContent = item.title || t('newConversation'); open.title = item.title || t('newConversation');
@@ -499,10 +527,14 @@ function renderConversationList() {
         if (!state.preparing && !state.queueSubmitting) void loadConversation(item.conversationId, item.archived);
       });
       if (item.archived) { row.append(open); list.append(row); continue; }
-      const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'conversation-delete';
-      remove.textContent = '×'; remove.setAttribute('aria-label', `${t('deleteConfirm')} ${item.title || t('newConversation')}`);
+      const remove = queueIcon('trash', t('deleteConfirm')); remove.className = 'conversation-delete';
+      const icon = remove.firstElementChild;
+      const calm = () => { remove.classList.remove('is-confirming'); remove.replaceChildren(icon); };
+      remove.addEventListener('blur', calm);
+      remove.setAttribute('aria-label', `${t('deleteConfirm')} ${item.title || t('newConversation')}`);
       remove.addEventListener('click', async () => {
-        if (state.busy || state.preparing || state.queueSubmitting || !confirm(t('deleteConfirm'))) return;
+        if (state.busy || state.preparing || state.queueSubmitting) return;
+        if (!remove.classList.contains('is-confirming')) { remove.classList.add('is-confirming'); remove.textContent = t('confirmDelete'); return; }
         try {
           await api(sitePath(`/api/qa/conversations/${encodeURIComponent(item.conversationId)}`), { method: 'DELETE' });
           if (state.conversationId === item.conversationId) { setConversation(''); welcome(); }
@@ -593,7 +625,7 @@ function status(message, showInThread = false) {
   notice.textContent = message;
   state.followLatest = true;
   updateFloatingControls();
-  requestAnimationFrame(scrollBottom);
+  requestAnimationFrame(() => scrollBottom());
 }
 function busy(value) {
   state.busy = value;
@@ -607,11 +639,15 @@ function updateSendButton() {
   for (const section of log.querySelectorAll('.chat-suggestions')) {
     for (const control of section.querySelectorAll('button')) control.disabled = Boolean(question.value.trim()) || state.busy || state.access !== 'ready' || Boolean(archiveConversationId) || state.legacyMode || state.preparing || state.queueSubmitting || Boolean(state.submissionPhase);
   }
+  const over = question.value.length - questionLimit;
+  composerCount.hidden = over < -200;
+  composerCount.classList.toggle('is-over', over > 0);
+  composerCount.textContent = over > 0 ? t('tooLong').replace('{count}', String(over)) : `${question.value.length} / ${questionLimit}`;
   const { stopping, disabled, action } = composerControlState({ ...state, busy: state.busy && !hasUnconfirmedSubmission(), draft: question.value });
   const submitting = Boolean(state.submissionPhase || state.queueSubmitting);
   const label = t(state.submissionPhase || (state.queueSubmitting ? 'queueSubmitting' : action));
   sendButton.type = stopping ? 'button' : 'submit';
-  sendButton.disabled = state.openingConversation || disabled || (state.recoveryRequired && !state.nextQuestionInNewChat && !hasUnconfirmedSubmission());
+  sendButton.disabled = state.openingConversation || over > 0 || disabled || (state.recoveryRequired && !state.nextQuestionInNewChat && !hasUnconfirmedSubmission());
   for (const control of retryControls) {
     if (!control.button.isConnected) retryControls.delete(control); else control.refresh();
   }
@@ -778,7 +814,7 @@ function hasUnconfirmedSubmission() {
 
 async function submitQuestion() {
   const text = question.value.trim();
-  if (!text || state.openingConversation || state.preparing || state.queueSubmitting) return;
+  if (!text || question.value.length > questionLimit || state.openingConversation || state.preparing || state.queueSubmitting) return;
   if (state.access !== 'ready') { status(t(state.access), true); return; }
   if (state.nextQuestionInNewChat || hasUnconfirmedSubmission()) {
     try {
@@ -858,7 +894,7 @@ function beginSendProjection(text, { queue = false, requestId = '' } = {}) {
   const sourceRect = question.getBoundingClientRect();
   clearSuggestionMotion();
   interruptSendMotion();
-  let node, label;
+  let node, label, thread, before;
   if (queue) {
     node = document.createElement('div'); node.className = 'queued-item';
     const body = document.createElement('div'); body.className = 'queued-body';
@@ -867,7 +903,9 @@ function beginSendProjection(text, { queue = false, requestId = '' } = {}) {
     body.append(label, content); node.append(body);
     queuedTurns.hidden = false; queuedTurns.append(node);
   } else {
-    const thread = currentThread();
+    const existing = log.querySelector('.chat-thread');
+    before = existing?.getBoundingClientRect().top;
+    thread = currentThread();
     node = [...thread.querySelectorAll('.message.user[data-send-state="failed"]')]
       .find(item => item.querySelector('.message-content')?.textContent === text);
     if (node) label = node.querySelector('.send-delivery-status');
@@ -876,13 +914,31 @@ function beginSendProjection(text, { queue = false, requestId = '' } = {}) {
       label = document.createElement('span'); label.className = 'send-delivery-status'; label.setAttribute('role', 'status');
       node.append(label); thread.append(node);
     }
+    state.followLatest = true;
+    reserveTurn(node);
     scrollBottom();
   }
   const projection = { node, label, text, queue, requestId, epoch: state.viewEpoch, state: 'pending' };
   if (queue) pendingQueueProjection = projection;
   setProjectionLabel(projection, 'pending');
   activeSendMotion = playSendMotion({ source: question, sourceRect, target: node, text, holdSource: true });
+  if (Number.isFinite(before) && !reducedMotion()) {
+    const shift = Math.min(innerHeight * .7, before - thread.getBoundingClientRect().top);
+    if (shift > 1) thread.animate?.([{ transform: `translateY(${shift}px)` }, { transform: 'none' }], { duration: 560, easing: spring });
+  }
   return projection;
+}
+
+// Reserve one screen for the newest turn: its question rests near the top and
+// the answer grows into stable space instead of pushing the page on every line.
+function reserveTurn(node) {
+  const thread = log.querySelector('.chat-thread');
+  if (!thread) return;
+  if (node) thread.turn = node;
+  if (!thread.turn?.isConnected) return;
+  const style = window.getComputedStyle(log);
+  const visible = log.clientHeight - (parseFloat(style.paddingTop) || 0) - (parseFloat(style.paddingBottom) || 0);
+  if (visible > 0) thread.style.minHeight = `${Math.max(0, thread.turn.offsetTop - thread.offsetTop + visible - 4)}px`;
 }
 
 function updateFloatingControls() {
@@ -894,7 +950,7 @@ function updateFloatingControls() {
 }
 
 function holdWelcomeAnchor() {
-  if (!main.classList.contains('is-empty') || welcomeAnchorHeld) return;
+  if (!main.classList.contains('is-empty') || welcomeAnchorHeld || phone.matches) return;
   const margin = parseFloat(window.getComputedStyle(log).marginTop);
   if (!Number.isFinite(margin)) return;
   log.style.marginTop = `${margin}px`;
@@ -909,7 +965,7 @@ function releaseWelcomeAnchor() {
   welcomeAnchorHeld = false;
 }
 
-function resizeQuestion({ animate = false, duration = 280, captureTarget = false } = {}) {
+function resizeQuestion({ animate = false, duration = 340, captureTarget = false } = {}) {
   const shouldAnimate = animate && !reducedMotion() && typeof form.animate === 'function';
   const before = shouldAnimate ? form.getBoundingClientRect().height : 0;
   if (composerResizeMotion) {
@@ -926,7 +982,7 @@ function resizeQuestion({ animate = false, duration = 280, captureTarget = false
     return target;
   }
   const motion = form.animate([{ height: `${before}px` }, { height: `${after}px` }], {
-    duration, easing: 'cubic-bezier(.33, 1, .68, 1)',
+    duration, easing: spring,
   });
   composerResizeMotion = motion;
   motion.onfinish = () => {
@@ -939,6 +995,7 @@ function resizeQuestion({ animate = false, duration = 280, captureTarget = false
 }
 
 function updateWebIntentControl() {
+  companion.setState(state.webRequested ? 'searching' : 'idle');
   webSearchButton.hidden = !state.webIntentSupported;
   webSearchButton.setAttribute('aria-pressed', String(state.webRequested));
   webSearchButton.classList.toggle('is-active', state.webRequested);
@@ -994,11 +1051,13 @@ function renderSuggestions(advance = false) {
     button.className = 'suggestion-question';
     button.dataset.questionId = item.id;
     button.dataset.question = ui.locale === 'en' ? item.en : item.zh;
-    const text = document.createElement('span'); text.textContent = button.dataset.question;
-    const arrow = document.createElement('span'); arrow.className = 'suggestion-arrow'; arrow.textContent = '→'; arrow.setAttribute('aria-hidden', 'true');
-    button.append(text, arrow);
-    button.title = button.dataset.question;
+    button.dataset.topic = item.category || '';
+    const topic = document.createElement('span'); topic.className = 'suggestion-topic'; topic.textContent = t('topics')[item.category] || '3DGS';
+    const text = document.createElement('span'); text.className = 'suggestion-text'; text.textContent = button.dataset.question;
+    button.append(topic, text);
     suggestionList.append(button);
+    if (advance && !reducedMotion()) button.animate?.([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }],
+      { duration: 460, delay: items.indexOf(item) * 60, easing: spring, fill: 'backwards' });
   }
   updateSuggestionVisibility();
   suggestionStrip.hidden = !main.classList.contains('is-empty');
@@ -1030,7 +1089,7 @@ function updateCarouselTimer() {
   state.carouselTimer = setTimeout(() => {
     state.carouselTimer = 0;
     rotateSuggestions();
-  }, 12000);
+  }, 20000);
 }
 
 function clearSuggestionMotion() {
@@ -1072,19 +1131,24 @@ function fadeContentIn(element, duration = 180) {
   });
 }
 
-function createAnswerLifecycle(message) {
+function createAnswerLifecycle(message, live = false) {
   const lifecycle = document.createElement('div');
   lifecycle.className = 'answer-lifecycle';
-  const mark = document.createElement('span');
-  mark.className = 'answer-status-mark';
-  mark.setAttribute('aria-hidden', 'true');
+  if (live) {
+    lifecycle.companion = createCompanion(document, { plain: true, reduced: reducedMotion });
+    lifecycle.append(lifecycle.companion.element);
+  }
   const label = document.createElement('span');
   label.className = 'answer-lifecycle-label';
   label.setAttribute('role', 'status');
   const details = document.createElement('span');
   details.className = 'answer-lifecycle-details';
-  lifecycle.append(mark, label, details);
+  lifecycle.append(label);
+  if (live) lifecycle.trail = createAnswerTrail(lifecycle, { locale: ui.locale, reduced: reducedMotion });
+  lifecycle.append(details);
   message.querySelector('.message-content')?.before(lifecycle);
+  // Let the question land first; the status then appears in clear space.
+  if (live && activeSendMotion && !reducedMotion()) lifecycle.animate?.([{ opacity: 0 }, { opacity: 1 }], { delay: 420, duration: 260, easing: 'ease-out', fill: 'backwards' });
   return lifecycle;
 }
 
@@ -1094,9 +1158,16 @@ function renderAnswerLifecycle(lifecycle, timing) {
   lifecycle.dataset.status = view.status;
   const label = lifecycle.querySelector('.answer-lifecycle-label');
   const details = lifecycle.querySelector('.answer-lifecycle-details');
-  if (label.textContent !== view.label) label.textContent = view.label;
+  lifecycle.companion?.setState(view.status);
+  lifecycle.classList.toggle('is-slow', !view.settled && (timing.elapsedMs >= 8000 || (view.status === 'queued' && timing.queueWaitMs >= 3000)));
+  if (label.textContent !== view.label) {
+    const first = !label.textContent;
+    label.textContent = view.label;
+    if (!first && !view.settled && !reducedMotion()) label.animate?.([{ opacity: 0, transform: 'translateY(7px)' }, { opacity: 1, transform: 'none' }], { duration: 340, easing: spring });
+  }
   if (details.textContent !== view.details) details.textContent = view.details;
   lifecycle.classList.toggle('is-settled', view.settled);
+  if (view.settled) { lifecycle.trail?.remove(); lifecycle.trail = null; }
 }
 
 function startAnswerLifecycle(lifecycle, timing) {
@@ -1178,7 +1249,7 @@ function animateComposerPosition(previous, content) {
     form.animate([
       { transform: `translate(${x}px, ${y}px)` },
       { transform: 'translate(0, 0)' },
-    ], { duration: 380, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+    ], { duration: 620, easing: spring });
   }
   fadeContentIn(content, 220);
 }
@@ -1217,6 +1288,43 @@ function fadeWelcomeOut() {
   motion.oncancel = finish;
 }
 
+function nextGreeting() {
+  const key = storageKey('qa-ui-greetings');
+  let recent = [];
+  try { recent = JSON.parse(localStorage.getItem(key)) || []; } catch { /* A fresh list is fine. */ }
+  const line = greeting(new Date(), ui.locale, Math.random, recent);
+  try { localStorage.setItem(key, JSON.stringify([...recent, line].slice(-6))); } catch { /* Repeats are harmless. */ }
+  return line;
+}
+
+// On a phone the planet greets from the middle of the page; elsewhere it sits on the composer.
+function seatCompanion() {
+  const welcome = log.querySelector('.welcome');
+  if (!welcome) return;
+  if (phone.matches) welcome.prepend(companionPerch); else form.before(companionPerch);
+  letItSnow();
+}
+phone.addEventListener?.('change', seatCompanion);
+
+// A light snowfall in winter; a small drift builds on the composer until typing shakes it off.
+function letItSnow() {
+  const host = phone.matches ? log.querySelector('.welcome') : document.querySelector('#composerExpanded');
+  document.querySelectorAll('.snowfall, .snowcap').forEach(node => node.remove());
+  if (occasion().season !== 'winter' || reducedMotion()) return;
+  const fall = document.createElement('div'); fall.className = 'snowfall';
+  for (let index = 0; index < 16; index += 1) {
+    const flake = document.createElement('i');
+    for (const [name, value] of [['x', `${4 + Math.random() * 92}%`], ['size', `${3 + Math.random() * 4}px`], ['fall', `${9 + Math.random() * 8}s`],
+      ['wait', `${-Math.random() * 16}s`], ['drift', `${Math.random() * 50 - 25}px`]]) flake.style.setProperty(`--${name}`, value);
+    fall.append(flake);
+  }
+  const cap = document.createElement('div'); cap.className = 'snowcap';
+  cap.innerHTML = '<svg viewBox="0 0 132 12"><path d="M0 12c10-1 13-5 23-6s13-5 25-5 15 2 25 2 14 4 23 4 20 4 36 5z"/><path d="M8 12c8-2 11-4 18-4.500s13-4 23-4 15 2 23 2 14 3.500 22 3.500 15 2 24 3z"/></svg>';
+  for (const node of [fall, cap]) node.setAttribute('aria-hidden', 'true');
+  host.prepend(fall);
+  if (!phone.matches) host.prepend(cap);
+}
+
 function welcome() {
   const previous = main.classList.contains('is-empty') ? null : captureComposerPosition();
   clearWelcomeExit();
@@ -1235,15 +1343,11 @@ function welcome() {
   updateFloatingControls();
   suggestionStrip.hidden = false;
   const welcome = document.createElement('section'); welcome.className = 'welcome';
-  const mark = document.createElement('div'); mark.className = 'welcome-mark';
-  const image = document.createElement('img'); image.src = sitePath('/brand-orbit.png'); image.alt = '';
-  mark.append(image);
-  const title = document.createElement('h2');
-  const lead = document.createElement('span'); lead.textContent = t('titleLead');
-  const subject = document.createElement('span'); subject.textContent = t('titleSubject');
-  title.append(lead, ' ', subject);
-  const intro = document.createElement('p'); intro.textContent = t('intro');
-  welcome.append(mark, title, intro); log.append(welcome);
+  const title = document.createElement('h2'); title.textContent = nextGreeting();
+  const intro = document.createElement('p'); intro.textContent = subtitle(ui.locale);
+  welcome.append(title, intro); log.append(welcome);
+  seatCompanion();
+  companion.look();
   animateComposerPosition(previous, welcome);
   renderSuggestions();
   updateCarouselTimer();
@@ -1302,7 +1406,7 @@ function createMessage(role, text, sources = [], sourceCount, evidence = {}, his
   outer.append(content);
   if (role === 'user') {
     messageShapes.observe(content);
-    userMessageActions.set(outer, window.ChatControls.messageActions({ message: outer, target: content, getText: () => text || '', locale: () => ui.locale }));
+    userMessageActions.set(outer, window.ChatControls.messageActions({ message: outer, target: content, getText: () => text || '', locale: () => ui.locale, onEdit: () => setDraft(text || '') }));
   }
   if (role !== 'user') {
     if (historic) {
@@ -1311,8 +1415,8 @@ function createMessage(role, text, sources = [], sourceCount, evidence = {}, his
         outcome: Number.isFinite(evidence.timing?.elapsed_ms) ? 'done' : 'history',
       });
     }
-    if (historic) globalThis.ChatModelPicker.renderSelection(outer, evidence.modelSelection);
-    if (historic) createAnswerProcess(outer, { locale: ui.locale, history: evidence.process });
+    if (historic) globalThis.ChatModelPicker.renderSelection(outer, evidence.modelSelection, ui.locale);
+    if (historic) createAnswerProcess(outer, { locale: ui.locale, history: evidence.process, facts: evidence });
     if (historic) globalThis.ChatPresentation?.renderSuggestions(outer, evidence.suggestions, question, state.busy || Boolean(archiveConversationId) || state.legacyMode);
     setSourceCount(outer, sourceCount ?? evidence.source_count ?? sources.length);
     setEvidenceStatus(outer, inspectSourceEvidence(evidence, false, sourceCount ?? sources.length));
@@ -1360,11 +1464,7 @@ function attachAnswerRetry(message, task, mode, userMessage) {
 }
 
 function setSourceCount(message, value) {
-  const count = Number.isSafeInteger(Number(value)) ? Math.max(0, Number(value)) : 0;
-  let badge = message.querySelector('.source-count');
-  if (!count) { badge?.remove(); return; }
-  if (!badge) { badge = document.createElement('div'); badge.className = 'source-count'; appendAnswerMeta(message, badge); }
-  badge.textContent = `检索资料 ${count} 条`;
+  for (const node of globalThis.ChatPresentation?.renderSources(message, value) || []) appendAnswerMeta(message, node);
 }
 
 function setEvidenceStatus(message, evidence, requestedWeb = false) {
@@ -1587,7 +1687,19 @@ async function streamAnswer(initialTask, job = null, pending = {}) {
   busy(true);
   let task = initialTask;
   let reply, userMessage, content, lifecycle, processView, lifecycleTiming, lifecycleTicker = 0;
-  let processCount = 0, lastView = null, settled = false, queuedReceipt = false;
+  let processCount = 0, processStart, lastView = null, settled = false, queuedReceipt = false;
+  let restored = !pending.clearDraft && !pending.projection && !job;
+  const replayed = restored;
+  // Visible text is paced; copying and the final state always use the full value.
+  const reveal = createStreamReveal((shown, soften, extra) => {
+    if (!content || !current()) return;
+    renderAnswer(content, shown.text, shown.sources, false, shown);
+    softenTail(content, soften, extra);
+    const copy = answerCopies.get(reply);
+    if (copy) copy.text = lastView?.text || shown.text;
+    scrollBottom({ smooth: true });
+  }, { instant: () => reducedMotion() || document.hidden || typeof content?.animate !== 'function',
+    held: () => { const selection = window.getSelection?.(); return Boolean(selection && !selection.isCollapsed && content?.lastElementChild?.contains(selection.focusNode)); } });
   const queueProjection = pending.record?.queue && pendingQueueProjection?.requestId === pending.record.requestId
     ? pendingQueueProjection : null;
   const current = () => !controller.signal.aborted && epoch === state.viewEpoch;
@@ -1617,12 +1729,13 @@ async function streamAnswer(initialTask, job = null, pending = {}) {
     reply.dataset.taskId = task.id;
     content = reply.querySelector('.message-content');
     content.classList.toggle('typing', !queued);
-    lifecycle = createAnswerLifecycle(reply);
+    lifecycle = createAnswerLifecycle(reply, true);
     processView = createAnswerProcess(reply, { locale: ui.locale });
     lifecycleTiming = taskLifecycleTiming(currentTask);
     lifecycleTicker = startAnswerLifecycle(lifecycle, lifecycleTiming);
     thread.append(reply);
-    fadeContentIn(reply, 200);
+    fadeContentIn(reply, 320);
+    if (userMessage && !pending.history) reserveTurn(userMessage);
     updateFloatingControls();
   };
   const update = view => {
@@ -1637,7 +1750,13 @@ async function streamAnswer(initialTask, job = null, pending = {}) {
     }
     beginTurn(view.task);
     Object.assign(lifecycleTiming, taskLifecycleTiming(view.task, lifecycleTiming));
+    const step = view.process.findLast?.(item => item.status === 'running')?.phase;
     if (view.text) lifecycleTiming.phase = 'generating';
+    else if (view.task.status === 'running' && view.sourceCount) lifecycleTiming.phase = 'composing';
+    else if (view.task.status === 'running' && step) lifecycleTiming.phase = { knowledge: 'retrieving', web: 'searching', answer: 'composing' }[step] || lifecycleTiming.phase;
+    lifecycleTiming.sources = view.sourceCount || 0;
+    lifecycleTiming.web = view.task.sourceIntent === 'web';
+    lifecycle.trail?.update({ count: view.sourceCount, citationMap: view.citationMap });
     renderAnswerLifecycle(lifecycle, elapsedLifecycleTiming(lifecycleTiming));
     if (state.activeWebRequest) setWebRequestState(view.task.status === 'running' ? 'searching' : 'idle');
     if (view.task.status === 'queued' && !view.text && !view.process.length && !view.done) {
@@ -1645,17 +1764,17 @@ async function streamAnswer(initialTask, job = null, pending = {}) {
       scrollBottom();
       return;
     }
-    // Render the reduced full value, never append a snapshot to previously displayed text.
-    renderAnswer(content, view.text, view.sources, false, view);
     content.classList.toggle('typing', !view.text && view.task.status === 'running');
-    for (; processCount < view.process.length; processCount += 1) processView.push(view.process[processCount]);
-    setSourceCount(reply, view.done?.source_count ?? view.done?.sourceCount ?? view.sourceCount);
+    // The reveal always renders a prefix of the full value; snapshots are never appended.
+    if (view.text) { if (restored) reveal.adopt(view); else reveal.push(view); restored = false; }
+    const seenAt = replayed ? undefined : performance.now();
+    if (!replayed && lifecycleTiming.startedAt !== null) processStart ??= processView.start(lifecycleTiming.startedAt) ?? true;
+    for (; processCount < view.process.length; processCount += 1) processView.push(view.process[processCount], seenAt);
     const copy = answerCopies.get(reply);
     if (copy) { copy.text = view.text; copy.sources = view.sources; }
     if (view.text) {
       status(t('taskGenerating'));
-    }
-    scrollBottom();
+    } else scrollBottom({ smooth: true });
   };
   const frameUpdate = createFrameUpdater(update);
   try {
@@ -1686,6 +1805,9 @@ async function streamAnswer(initialTask, job = null, pending = {}) {
     if (task.status === 'queued' || (pending.clearDraft && !isTerminalTask(task))) beginTurn();
     const view = await taskClient.subscribe(task, { signal: controller.signal, onUpdate: frameUpdate.schedule, onConnection: connectionNotice });
     frameUpdate.flush();
+    if (!current()) return;
+    if (view.task.status === 'succeeded' && !view.eventsExpired) await reveal.finish();
+    reveal.dispose();
     if (!current()) return;
     if (view.eventsExpired) {
       const reference = view.task.history;
@@ -1718,9 +1840,10 @@ async function streamAnswer(initialTask, job = null, pending = {}) {
     const complete = view.task.status === 'succeeded' && Boolean(view.text.trim()) && Boolean(view.done);
     const outcome = complete ? 'done' : view.task.status === 'cancelled' ? 'cancelled' : 'interrupted';
     renderAnswer(content, view.text, view.sources, true, { ...view, partial: !complete });
-    globalThis.ChatModelPicker.renderSelection(reply, view.done?.modelSelection);
+    globalThis.ChatModelPicker.renderSelection(reply, view.done?.modelSelection, ui.locale);
     content.classList.remove('typing');
-    processView.settle(outcome);
+    processView.settle(outcome, view.done);
+    setSourceCount(reply, view.done?.source_count ?? view.done?.sourceCount ?? view.sourceCount);
     if (complete) globalThis.ChatPresentation?.renderSuggestions(reply, view.suggestions, question, true);
     settleAnswerLifecycle(lifecycle, lifecycleTicker, lifecycleTiming, outcome);
     lifecycleTicker = 0;
@@ -1751,6 +1874,7 @@ async function streamAnswer(initialTask, job = null, pending = {}) {
     void loadConversations();
   } catch (error) {
     frameUpdate.flush();
+    reveal.dispose();
     if (!current()) return;
     if (['submission_rejected', 'submission_cancelled'].includes(error.code)) {
       interruptSendMotion();
@@ -1796,6 +1920,7 @@ async function streamAnswer(initialTask, job = null, pending = {}) {
     }
   } finally {
     frameUpdate.dispose();
+    reveal.dispose();
     if (lifecycleTicker) clearInterval(lifecycleTicker);
     if (current()) {
       state.controller = null; state.activeTask = null; state.activeQueuedId = '';
@@ -1813,7 +1938,7 @@ async function streamAnswer(initialTask, job = null, pending = {}) {
 
 window.addEventListener('pagehide', detachTaskView);
 
-function scrollBottom() { latestControl.pin(); }
+function scrollBottom(options) { latestControl.pin(options); }
 
 if (document.body.classList.contains('qa-embedded')) {
   hostBridge = createHostBridge(window, {

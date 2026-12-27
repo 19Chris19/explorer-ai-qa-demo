@@ -1,16 +1,14 @@
 const mirrors = new WeakMap();
 
-function compactHeight(form, input, style) {
+function compactHeight(form, input, style, reserve = 0) {
   if (!input.ownerDocument || !form.getBoundingClientRect) return 0;
   const window = input.ownerDocument.defaultView;
   const shell = window.getComputedStyle(form);
   const foot = form.querySelector('.composer-foot');
-  const groups = [...(foot?.children || [])].filter(node => window.getComputedStyle(node).display !== 'none');
-  const toolsWidth = groups.reduce((total, node) => total + node.getBoundingClientRect().width, 0)
-    + Math.max(0, groups.length - 1) * (parseFloat(foot && window.getComputedStyle(foot).columnGap) || 0);
+  const tools = (foot?.getBoundingClientRect().width || 0) + 12;
+  form.style.setProperty('--foot-width', `${Math.ceil(tools)}px`);
   const width = form.clientWidth - (parseFloat(shell.paddingLeft) || 0)
-    - (parseFloat(shell.paddingRight) || 0) - (parseFloat(shell.columnGap) || 0)
-    - toolsWidth;
+    - (parseFloat(shell.paddingRight) || 0) - tools - reserve;
   if (width <= 0) return 0;
   let mirror = mirrors.get(input);
   if (!mirror) {
@@ -36,7 +34,8 @@ function compactHeight(form, input, style) {
 export function resizeComposer(form, input, style = input.ownerDocument.defaultView.getComputedStyle(input), measureCompact = compactHeight) {
   const lineHeight = parseFloat(style.lineHeight) || 24;
   const maxHeight = parseFloat(style.maxHeight) || 144;
-  const stacked = Boolean(input.value) && (/\n/u.test(input.value) || measureCompact(form, input, style) > lineHeight + 1);
+  // Returning to one line needs a little spare room, so the shape never flickers at the edge.
+  const stacked = Boolean(input.value) && (/\n/u.test(input.value) || measureCompact(form, input, style, form.dataset.layout === 'stacked' ? 40 : 0) > lineHeight + 1);
   form.dataset.layout = stacked ? 'stacked' : 'compact';
   input.style.height = '0px';
   const height = input.value ? Math.max(lineHeight, input.scrollHeight) : lineHeight;

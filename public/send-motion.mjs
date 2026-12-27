@@ -1,20 +1,4 @@
-const defaults = { flight: 620, arc: 14, rebound: 2, settle: 420 };
-
-function setting(style, name, fallback, min, max) {
-  const number = Number.parseFloat(style.getPropertyValue(`--send-motion-${name}`));
-  return Number.isFinite(number) ? Math.min(max, Math.max(min, number)) : fallback;
-}
-
-// The lab sets these CSS variables only on its own synthetic preview document.
-export function sendMotionSettings(document) {
-  const style = document.defaultView.getComputedStyle(document.documentElement);
-  return {
-    flight: setting(style, 'flight', defaults.flight, 300, 1100),
-    arc: setting(style, 'arc', defaults.arc, 0, 50),
-    rebound: setting(style, 'rebound', defaults.rebound, 0, 8),
-    settle: setting(style, 'settle', defaults.settle, 150, 800),
-  };
-}
+const settings = { flight: 620, arc: 14, rebound: 2, settle: 420 };
 
 // The overlay is decorative: the actual draft and target stay in the DOM.
 export function playSendMotion({ source, sourceRect, target, text, holdSource = false }) {
@@ -36,7 +20,6 @@ export function playSendMotion({ source, sourceRect, target, text, holdSource = 
       return { cancel() { fade.cancel(); }, releaseSource() {} };
     } catch { return { cancel() {}, releaseSource() {} }; }
   }
-  const settings = sendMotionSettings(document);
   const sourceStyle = window.getComputedStyle(source);
   const targetStyle = window.getComputedStyle(target);
   const content = target.querySelector('.message-content, .queued-question') || target;

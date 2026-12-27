@@ -71,7 +71,7 @@ test('malformed, paused and legacy allocations fail or degrade accurately', asyn
 });
 
 test('packaging and UI retain recovery routes and describe capacity waiting without assuming a previous turn', () => {
-  const source = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../public/labels.mjs', import.meta.url), 'utf8');
   assert.match(source, /taskQueued: '正在排队，等待可用处理额度…'/);
   assert.match(source, /taskQueued: 'Queued; waiting for available capacity…'/);
   const build = readFileSync(new URL('../scripts/build.mjs', import.meta.url), 'utf8'); assert.ok(build.includes('qa-admission-config.mjs'));

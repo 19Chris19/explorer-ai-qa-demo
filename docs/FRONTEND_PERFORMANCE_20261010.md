@@ -23,7 +23,7 @@ icons, Markdown parser and sanitizer; exclude the separate admin surface.
 |---|---:|---:|
 | Uncompressed assets | 343,867 bytes (335.8 KiB) | 600 KiB |
 | gzip estimate | 148,204 bytes (144.7 KiB) | 200 KiB |
-| JavaScript uncompressed | 203,848 bytes (199.1 KiB) | 300 KiB |
+| JavaScript uncompressed | 203,848 bytes (199.1 KiB) | 340 KiB |
 | Largest file, app.js | 71,842 bytes | 100 KiB |
 | Logo PNG | 44,779 bytes | Included above |
 
