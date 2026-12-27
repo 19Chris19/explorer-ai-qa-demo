@@ -24,6 +24,7 @@ test('BFF submits durable tasks, isolates visitors and does not cancel on browse
     if (url.pathname === '/internal/provider-a/tasks' && req.method === 'POST') {
       const chunks = []; for await (const chunk of req) chunks.push(chunk);
       const body = JSON.parse(Buffer.concat(chunks));
+      calls.at(-1).answerRestart = body.answerRestart;
       assert.equal(body.retrieval_policy, 'knowledge_agent');
       const requestKey = req.headers['idempotency-key'];
       let row = [...tasks.values()].find(item => item.owner === owner && item.task.requestKey === requestKey);
@@ -64,6 +65,7 @@ test('BFF submits durable tasks, isolates visitors and does not cancel on browse
     const task = (await first.json()).task;
     assert.equal((await (await submit(input)).json()).task.id, task.id);
     assert.equal(tasks.size, 1);
+    assert.deepEqual(calls.filter(call => call.method === 'POST').map(call => call.answerRestart), [true]);
     const found = await (await fetch(`${base}/api/qa/tasks?requestId=${input.requestId}`, { headers })).json();
     assert.equal(found.tasks[0].id, task.id);
     assert.equal((await fetch(`${base}/api/qa/tasks/${task.id}`)).status, 404);

@@ -2,10 +2,11 @@
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
+import { isPrerelease, releaseTagValid } from '../release-version.mjs';
 export async function checkPairedRelease(base, manifest, request = fetch) {
   const url = new URL(base);
   if (url.username || url.password || url.search || url.hash || !(url.protocol === 'https:' || url.protocol === 'http:' && ['127.0.0.1','localhost','[::1]'].includes(url.hostname))) throw Error('invalid_public_entry');
-  if (!/^v\d+\.\d+\.\d+(?:-rc\.\d+)?$/.test(manifest.version || '') || !/^[a-f0-9]{40}$/.test(manifest.revision || '')
+  if (!releaseTagValid(manifest.version) || !releaseTagValid(manifest.providerBaseline) || !/^[a-f0-9]{40}$/.test(manifest.revision || '')
       || !/^[a-f0-9]{40}$/.test(manifest.providerRevision || '') || manifest.taskRecordFormat !== 'jsonl_v2') throw Error('invalid_stable_manifest');
   const read = async path => {
     const response = await request(new URL(path.replace(/^\//,''), url.href.replace(/\/?$/,'/')), {signal:AbortSignal.timeout(10000),redirect:'error'});
@@ -25,7 +26,7 @@ export async function checkPairedRelease(base, manifest, request = fetch) {
   const controls=['/chat-controls.js','/chat-controls.css'];
   const modelAssets=[...core,...controls,'/send-motion.mjs','/model-picker.js','/model-picker.css'];
   const v=/^v(\d+)\.(\d+)\./.exec(manifest.version),modern=Number(v[1])>0||Number(v[2])>=6;
-  if(manifest.version.includes('-rc.')&&manifest.channel!=='prerelease')throw Error('invalid_stable_manifest');
+  if(isPrerelease(manifest.version)&&manifest.channel!=='prerelease')throw Error('invalid_stable_manifest');
   const versions=modern?[modelAssets]:[core,[...core,...controls],[...core,...controls,'/send-motion.mjs']];
   if (!versions.some(paths=>paths.length===assets.length && paths.every(path=>Object.hasOwn(manifest.websiteAssets,path)))
       || assets.some(([,hash])=>typeof hash!=='string'||!/^[a-f0-9]{64}$/.test(hash))) throw Error('invalid_asset_manifest');

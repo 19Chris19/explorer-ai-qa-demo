@@ -275,3 +275,16 @@ test('optional cover is delayed, authenticated through callback, revoked on clos
   p.ui.closeCard(); finish({ blob: new Blob(['late']) }); await Promise.resolve(); await Promise.resolve();
   assert.equal(p.window.document.querySelector('.chat-source-cover'), null); assert.equal(revoked.length, 1);
 });
+
+test('a table directly after prose exports the same clean cell values it displays', async t => {
+  const p = page(t);
+  const blobs = [];
+  p.window.URL.createObjectURL = blob => { blobs.push(blob); return 'blob:synthetic'; };
+  p.window.URL.revokeObjectURL = () => {};
+  p.window.HTMLAnchorElement.prototype.click = function () { assert.equal(this.download, 'table.csv'); };
+  p.render('下表\n| 项 | 值 |\n| --- | --- |\n| **优点：**好[citation:markdown_4] | 3~5 |');
+  assert.equal(p.answer.querySelector('td')?.textContent, '优点：好');
+  assert.equal(p.answer.querySelector('td strong')?.textContent, '优点：');
+  p.answer.querySelector('[data-chat-action="csv"]').click();
+  assert.match(await blobs[0].text(), /"优点：好","3~5"/u);
+});

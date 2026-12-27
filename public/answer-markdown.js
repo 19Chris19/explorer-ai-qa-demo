@@ -44,41 +44,52 @@
     }
   }
 
-  function answerMarkdownForCopy(value, options = {}) {
-    const source = String(value ?? '');
-    const known = new Set((options.sourceIndexes || []).map(Number).filter(n => Number.isSafeInteger(n) && n > 0));
-    if (!known.size || !marked) return source;
+  function editAnswerTokens(source, edit, breaks = false) {
     const edits = [];
     // Work from parser token boundaries so code, links and escaped literals stay intact.
-    function visit(tokens, lower, upper) {
+    function visit(tokens, lower, upper, parent) {
       let cursor = lower;
       for (const token of tokens || []) {
         const at = token.raw ? source.indexOf(token.raw, cursor) : -1;
         const located = at >= cursor && at + token.raw.length <= upper;
         const start = located ? at : cursor;
         const end = located ? at + token.raw.length : upper;
-        if (token.type === 'link' && isContextRef(token.href) && known.has(Number(token.text))) {
-          if (located) edits.push([start, end]);
-        } else if (!['code', 'codespan', 'link', 'image', 'html', 'escape'].includes(token.type)) {
-          if (token.type === 'text' && !token.tokens && located) {
-            for (const match of token.raw.matchAll(/(?<!\\)\[(\d+)\]/gu)) {
-              if (known.has(Number(match[1]))) edits.push([start + match.index, start + match.index + match[0].length]);
-            }
-          } else {
-            let childCursor = visit(token.tokens, start, end);
-            for (const item of token.items || []) childCursor = visit(item.tokens, childCursor, end);
-            for (const cell of [...(token.header || []), ...(token.rows || []).flat()]) childCursor = visit(cell.tokens, childCursor, end);
-            if (!located) cursor = childCursor;
-          }
+        if (located) edit(token, start, end, edits, parent);
+        if (!['code', 'codespan', 'link', 'image', 'html', 'escape'].includes(token.type)) {
+          let childCursor = visit(token.tokens, start, end, token.type);
+          for (const item of token.items || []) childCursor = visit(item.tokens, childCursor, end, 'list');
+          for (const cell of [...(token.header || []), ...(token.rows || []).flat()]) childCursor = visit(cell.tokens, childCursor, end, 'table');
+          if (!located) cursor = childCursor;
         }
         if (located) cursor = end;
       }
       return cursor;
     }
-    visit(marked.lexer(source, { gfm: true }), 0, source.length);
-    let result = source;
-    for (const [start, end] of edits.sort((a, b) => b[0] - a[0])) result = result.slice(0, start) + result.slice(end);
-    return result;
+    visit(marked.lexer(source, { gfm: true, breaks }), 0, source.length);
+    if (!edits.length) return source;
+    const pieces = [];
+    let offset = 0;
+    for (const [start, end, replacement = ''] of edits.sort((a, b) => a[0] - b[0])) {
+      if (start < offset) continue;
+      pieces.push(source.slice(offset, start), replacement);
+      offset = end;
+    }
+    return pieces.join('') + source.slice(offset);
+  }
+
+  function answerMarkdownForCopy(value, options = {}) {
+    const source = prepareAnswerMarkdown(value);
+    const known = new Set((options.sourceIndexes || []).map(Number).filter(n => Number.isSafeInteger(n) && n > 0));
+    if (!known.size || !marked) return source;
+    return editAnswerTokens(source, (token, start, end, edits) => {
+      if (token.type === 'link' && isContextRef(token.href) && known.has(Number(token.text))) {
+        edits.push([start, end]);
+      } else if (token.type === 'text' && !token.tokens) {
+        for (const match of token.raw.matchAll(/(?<!\\)\[(\d+)\]/gu)) {
+          if (known.has(Number(match[1]))) edits.push([start + match.index, start + match.index + match[0].length]);
+        }
+      }
+    });
   }
 
   function tableCells(line) {
@@ -139,13 +150,100 @@
   function prepareLegacyAnswer(raw) {
     const input = String(raw ?? '');
     const suspect = input.length >= 200 && !/\s/u.test(input);
-    if (/\s/u.test(input) || !/#{2,4}[\p{Script=Han}]/u.test(input) || /[`|]/u.test(input)) {
+    if (/\s/u.test(input) || !/#{2,4}[\p{Script=Han}]/u.test(input) || /(?:[`|]|https?:\/\/|www\.)/iu.test(input)) {
       return { text: input, changed: false, suspect };
     }
     const text = input.replace(/(^|[。！？；：])(?=#{2,4}[\p{Script=Han}])/gu, '$1\n\n')
       .replace(/(#{2,4}[\p{Script=Han}][^#。！？；：]*)(?=#{2,4}[\p{Script=Han}])/gu, '$1\n\n')
       .replace(/(^|\n\n)(#{2,4})(?=[\p{Script=Han}])/gu, '$1$2 ');
     return { text, changed: text !== input, suspect };
+  }
+
+  const gluedHeading = /[。！？.!?：:…）)”」》](?=#{1,6}[ \t]+)/gu;
+  const internalCitation = /\[citation:markdown_\d+\]|\[m markdown_\d+\]|【citation:markdown_\d+】/gu;
+  const internalPrefixes = ['[citation:markdown_', '[m markdown_', '【citation:markdown_'];
+  const tightHeading = /^ {0,3}#{2,6}(?=\p{Script=Han})/u;
+  const tightNumber = /^ {0,3}\d{1,9}\.(?=[^\s\d.])/u;
+  const listMarker = /^(?:([-+*])|(\d{1,9}[.)]))[ \t]+\S/u;
+  const answerRepairCandidate = /[。！？.!?：:…）)”」》]#{1,6}[ \t]+|^ {0,3}#{2,6}\p{Script=Han}|^ {0,3}\d{1,9}\.[^\s\d.]|[:：](?:[-+*]|\d{1,9}[.)])[ \t]+|\n {0,3}-{2,}[ \t]*(?:\n|$)|\[(?:citation:markdown_|m markdown_)|【citation:markdown_/mu;
+
+  function prepareAnswerMarkdown(value, streaming = false) {
+    let source = String(value ?? '');
+    if (/#{2,4}\p{Script=Han}/u.test(source)) source = prepareLegacyAnswer(source).text;
+    const tailAt = streaming ? Math.max(source.lastIndexOf('['), source.lastIndexOf('【')) : -1;
+    const tail = tailAt === -1 ? '' : source.slice(tailAt);
+    const hiddenTail = tailAt !== -1 && internalPrefixes.some(prefix => prefix.startsWith(tail) ||
+      (tail.startsWith(prefix) && /^\d*$/u.test(tail.slice(prefix.length))));
+    if (!marked || (!answerRepairCandidate.test(source) && !hiddenTail)) return source;
+    return editAnswerTokens(source, (token, start, end, edits, parent) => {
+      if (token.type === 'heading' && token.depth === 2 && token.raw.includes('\n')) {
+        const rule = /\n( {0,3})(-{2,})[ \t]*(?=\n|$)/u.exec(token.raw);
+        if (rule) {
+          const at = start + rule.index + 1;
+          edits.push([at, at + rule[0].length - 1, '\n' + rule[1] + (rule[2].length === 2 ? '---' : rule[2])]);
+        }
+      }
+      if (token.type !== 'text' || token.tokens) return;
+      if (token.raw.includes('markdown_')) {
+        for (const match of token.raw.matchAll(internalCitation)) {
+          edits.push([start + match.index, start + match.index + match[0].length]);
+        }
+      }
+      if (hiddenTail && end === source.length && start <= tailAt) edits.push([tailAt, end]);
+      if (parent !== 'paragraph') return;
+      for (const match of token.raw.matchAll(gluedHeading)) {
+        const boundary = start + match.index + 1;
+        if (/^#{1,6}[ \t]+\S/u.test(source.slice(boundary))) edits.push([boundary, boundary, '\n\n']);
+      }
+      const atLineStart = start === 0 || source[start - 1] === '\n';
+      if (atLineStart) {
+        const heading = tightHeading.exec(token.raw);
+        if (heading) edits.push([start + heading[0].length, start + heading[0].length, ' ']);
+        const numbered = tightNumber.exec(token.raw);
+        if (numbered) {
+          const lineEnd = source.indexOf('\n', start);
+          const prevStart = start ? source.lastIndexOf('\n', start - 2) + 1 : 0;
+          if ((lineEnd !== -1 && tightNumber.test(source.slice(lineEnd + 1))) ||
+              (start !== 0 && tightNumber.test(source.slice(prevStart, start - 1)))) {
+            edits.push([start + numbered[0].length, start + numbered[0].length, ' ']);
+          }
+        }
+      }
+      if (!/[:：]/u.test(token.raw)) return;
+      const lineEnd = source.indexOf('\n', start);
+      if (lineEnd === -1) return;
+      const next = listMarker.exec(source.slice(lineEnd + 1).replace(/^ {0,3}/u, ''));
+      if (!next) return;
+      for (const colon of token.raw.matchAll(/[:：]/gu)) {
+        const at = start + colon.index + 1;
+        // The item may open with emphasis, code or a link, which is a separate token.
+        const first = listMarker.exec(source.slice(at, lineEnd));
+        if (first && (first[1] ? first[1] === next[1] : first[2]?.at(-1) === next[2]?.at(-1))) {
+          edits.push([at, at, '\n\n']);
+          break;
+        }
+      }
+    }, true);
+  }
+
+  const pairedStrong = /^\*\*(?![\s*])((?:\\[^\n]|[^*\n]|\*(?!\*))+?)(?<!\s)\*\*(?!\*)/u;
+  const wordCharacter = /[\p{Script=Latin}\p{N}]/u;
+  class AnswerTokenizer extends (marked?.Tokenizer || class {}) {
+    del(source, masked, previous) {
+      return source.startsWith('~~') ? super.del(source, masked, previous) : undefined;
+    }
+
+    emStrong(source, masked, previous) {
+      const ordinary = super.emStrong(source, masked, previous);
+      if (!source.startsWith('**')) return ordinary;
+      const paired = pairedStrong.exec(source);
+      if (!paired) return ordinary;
+      const [raw, text] = paired;
+      if (wordCharacter.test(previous) && wordCharacter.test(source[raw.length] || '')) {
+        return { type: 'text', raw, text: raw };
+      }
+      return ordinary?.raw === raw ? ordinary : { type: 'strong', raw, text, tokens: this.lexer.inlineTokens(text) };
+    }
   }
 
   function renderMarkdown(source, options) {
@@ -164,7 +262,7 @@
         ? `<a href="${escapeHtml(safe)}"${title ? ` title="${escapeHtml(title)}"` : ''} target="_blank" rel="noopener noreferrer">${label}</a>`
         : label;
     };
-    const tokens = marked.lexer(source, { gfm: true, breaks: true });
+    const tokens = marked.lexer(source, { gfm: true, breaks: true, tokenizer: new AnswerTokenizer() });
     if (options.presentation === 'chat_v1' && root.ChatPresentation) root.ChatPresentation.protectMath(tokens);
     else if (options.hideCitations) {
       const known = new Set((options.sourceIndexes || []).map(Number).filter((n) => Number.isSafeInteger(n) && n > 0));
@@ -175,7 +273,7 @@
 
   function formatAnswerHtml(markdown, options = {}) {
     if (!marked || !purifier) throw new Error('Answer renderer dependencies are unavailable');
-    const input = String(markdown ?? '').replace(/\r\n?/gu, '\n');
+    const input = prepareAnswerMarkdown(String(markdown ?? '').replace(/\r\n?/gu, '\n'), options.answerComplete === false);
     if (!input.trim()) return '<p></p>';
     const rendered = partitionMalformedTables(input).map((part) => {
       if (part.type === 'markdown') return renderMarkdown(part.text, options);

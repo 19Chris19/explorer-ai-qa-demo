@@ -65,9 +65,9 @@ test('partial copy is explicit and clipboard failure exposes selectable text wit
   control.destroy(); message.remove();
 });
 
-test('restored history copy reads original Markdown and structured citations, not rendered status or process', async () => {
+test('restored history displays and copies a repaired heading with citations and UI metadata removed', async () => {
   const written = [];
-  const raw = '**合成回答** [1]\n\n| 项 | 值 |\n| --- | --- |\n| A | 16GB |\n\n`array[1]`';
+  const raw = '讲错。# 我是谁\n\n**合成回答** [1]\n\n| 项 | 值 |\n| --- | --- |\n| A | 16GB |\n\n`array[1]`';
   const view = await openUi({
     conversationId: 'synthetic-copy',
     setup: window => Object.defineProperty(window.navigator, 'clipboard', { value: { writeText: async text => written.push(text) } }),
@@ -83,7 +83,8 @@ test('restored history copy reads original Markdown and structured citations, no
     await until(() => view.document.querySelector('.answer-copy'));
     view.document.querySelector('.answer-copy').click();
     await until(() => written.length);
-    assert.equal(written[0], raw.replace('**合成回答** [1]', '**合成回答** '));
+    assert.equal(view.document.querySelector('.message.assistant h1')?.textContent, '我是谁');
+    assert.equal(written[0], raw.replace('讲错。# ', '讲错。\n\n# ').replace('**合成回答** [1]', '**合成回答** '));
     assert.doesNotMatch(written[0], /合成过程|用时|检索资料/);
     assert.equal(view.document.querySelectorAll('.message.assistant table').length, 1);
   } finally { view.close(); }

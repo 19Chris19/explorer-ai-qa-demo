@@ -307,7 +307,7 @@ async function postTaskOnce(row, input) {
   let response;
   try {
     response = await provider.request({ route: '/api/tasks', method: 'POST', clientId: row.clientId, requestId: row.requestId,
-      body: JSON.stringify({ question: input.question.trim(), conversationId: input.conversationId, ...(input.modelSelection ? { modelSelection: normalizeModelSelection(input.modelSelection), webSearch: input.sourceIntent === 'web' } : {}) }), sourceIntent: input.sourceIntent,
+      body: JSON.stringify({ question: input.question.trim(), conversationId: input.conversationId, answerRestart: true, ...(input.modelSelection ? { modelSelection: normalizeModelSelection(input.modelSelection), webSearch: input.sourceIntent === 'web' } : {}) }), sourceIntent: input.sourceIntent,
       signal: AbortSignal.timeout(admissionConfig.submitTimeoutMs) });
     if (response.ok) {
       const data = await response.json();

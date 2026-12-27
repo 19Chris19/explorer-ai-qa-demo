@@ -86,7 +86,7 @@ test('released shell rejects wrong-tag, dirty and wrong-origin cached tooling be
   try {
     mkdirSync(join(root, 'deploy'), { recursive: true });
     mkdirSync(source, { recursive: true });
-    for (const file of ['onboard.sh', 'deploy/bundle.sh']) copyFileSync(new URL('../' + file, import.meta.url), join(root, file));
+    for (const file of ['onboard.sh', 'deploy/bundle.sh', 'release-semver.txt']) copyFileSync(new URL('../' + file, import.meta.url), join(root, file));
     writeFileSync(join(root, 'deploy/bundle.env'), 'STATUS=released\nWEBSITE_VERSION=0.2.1\nPROVIDER_TAG=v0.4.2\n');
     writeFileSync(join(source, 'onboard.sh'), '#!/bin/sh\necho TOOL_EXECUTED >&2\nexit 1\n');
     git('init'); git('config', 'user.name', 'Synthetic'); git('config', 'user.email', 'synthetic@example.invalid');

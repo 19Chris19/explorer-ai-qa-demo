@@ -56,7 +56,7 @@ for (const entry of ['shell', 'legacy-node']) for (const scenario of scenarios) 
     const root = mkdtempSync(join(tmpdir(), 'website-resource-entry-'));
     try {
       for (const directory of ['deploy', 'scripts', 'bin', 'provider']) mkdirSync(join(root, directory));
-      for (const file of ['deploy.sh', 'deploy/bundle.sh', 'deploy/bundle.env', 'scripts/docker-start.mjs']) copyFileSync(new URL(`../${file}`, import.meta.url), join(root, file));
+      for (const file of ['deploy.sh', 'deploy/bundle.sh', 'release-semver.txt', 'deploy/bundle.env', 'scripts/docker-start.mjs']) copyFileSync(new URL(`../${file}`, import.meta.url), join(root, file));
       const guard = new URL('../deploy/project-resources.mjs', import.meta.url);
       if (existsSync(guard)) copyFileSync(guard, join(root, 'deploy/project-resources.mjs'));
       writeFileSync(join(root, 'provider/package.json'), '{"name":"ima-qa-web"}');

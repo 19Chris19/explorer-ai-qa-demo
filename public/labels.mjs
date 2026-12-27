@@ -19,7 +19,7 @@ export const labels = {
     taskIndeterminate: '结果尚无法确认，请先检查原任务。',
     taskUnavailable: '暂时无法恢复任务，请稍后从最近对话重新打开。请勿重复提交。',
 
-    taskDone: '回答已完成', taskConnecting: '正在连接知识库…', taskGenerating: '正在生成回答…',
+    taskHeld: '服务正在恢复，恢复后自动回答', taskDone: '回答已完成', taskConnecting: '正在连接知识库…', taskGenerating: '正在生成回答…',
     taskQueued: '正在排队，等待可用处理额度…', taskStopping: '正在确认停止结果…', queueAdded: '下一问已加入队列',
   },
   en: {
@@ -42,7 +42,7 @@ export const labels = {
     taskIndeterminate: 'The task outcome is uncertain. Received text is kept; please do not resubmit.',
     taskUnavailable: 'The task cannot be restored right now. Reopen it from recent conversations later; please do not resubmit.',
 
-    taskDone: 'Answer complete', taskConnecting: 'Connecting to the knowledge base…', taskGenerating: 'Generating answer…',
+    taskHeld: 'The service is recovering. Your answer will continue on its own.', taskDone: 'Answer complete', taskConnecting: 'Connecting to the knowledge base…', taskGenerating: 'Generating answer…',
     taskQueued: 'Queued; waiting for available capacity…', taskStopping: 'Confirming cancellation…', queueAdded: 'Next question queued',
   },
 };

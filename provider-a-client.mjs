@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { releaseTagValid } from './release-version.mjs';
 import { allocationView } from './qa-admission-config.mjs';
 
 export function createProviderAClient({ baseUrl, apiToken, serviceToken, knowledgeScopeRef, allowHostGateway = false, fetchImpl = fetch }) {
@@ -15,7 +16,7 @@ export function createProviderAClient({ baseUrl, apiToken, serviceToken, knowled
     const service = await health.json();
     const advertised = service.release;
     const providerRelease = advertised && typeof advertised === 'object' && !Array.isArray(advertised)
-      && /^v\d+\.\d+\.\d+(?:-rc\.[1-9]\d*)?$/u.test(advertised.version || '')
+      && releaseTagValid(advertised.version)
       ? { version: advertised.version, revision: /^[a-f0-9]{40}$/u.test(advertised.revision || '') ? advertised.revision : null,
         ...(advertised.taskRecordFormat === 'jsonl_v2' ? { taskRecordFormat: 'jsonl_v2' } : {}) } : undefined;
     if (!configured) return { connected: true, configured: false, authenticated: false, contractSupported: false, ready: false, capacity: 0, queued: service.queue?.queuedRequests ?? 0, webIntentSupported: false };

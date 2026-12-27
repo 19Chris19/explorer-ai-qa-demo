@@ -66,3 +66,19 @@ test('archive accepts new optional fields, restores them and removes knowledge m
     assert.doesNotMatch(JSON.stringify(view), /PRIVATE/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('fixed introduction metadata survives task and archived history projection', () => {
+  const data = { answer_origin: 'fixed_introduction', answer_basis: 'agent_general', source_count: 0 };
+  const projected = chat.projectData('done', data);
+  assert.equal(projected.answer_origin, 'fixed_introduction');
+  const dir = mkdtempSync(join(tmpdir(), 'synthetic-introduction-archive-'));
+  try {
+    const row = syntheticConversation();
+    Object.assign(row.turns[0], { answer: '我是合成介绍。', sources: [], evidence: data });
+    const path = join(dir, 'archive.json');
+    writeFileSync(path, JSON.stringify({ schemaVersion: 1, conversations: [row] }));
+    const history = chat.projectHistory(loadHistoryArchive(path).detail('archive:synthetic-collision', owner));
+    assert.equal(history.messages.at(-1).answer_origin, 'fixed_introduction');
+    assert.equal(history.messages.at(-1).content, '我是合成介绍。');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

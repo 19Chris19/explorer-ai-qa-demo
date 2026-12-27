@@ -586,3 +586,69 @@ test('reopened browser with a receiptless local request can send a fresh turn wi
     assert.deepEqual(JSON.parse(view.window.localStorage.getItem('qa-task-identities-v1')), [old]);
   } finally { view.close(); }
 });
+
+test('a held turn keeps its partial answer and remains cancellable', async () => {
+  const item = task();
+  const live = stream([delta(1, '首轮半截'), { id: 2, event: 'task.status', data: { status: 'queued', heldAt: 42 } }], true);
+  const view = await openUi({ fetchImpl(url, options = {}) {
+    if (url === '/api/qa/tasks' && options.method === 'POST') return json({ task: item });
+    if (url === `/api/qa/tasks/${item.id}` && options.method === 'DELETE') {
+      live.push(terminal(3, 'cancelled'));
+      return json({ task: { ...item, status: 'cancelled' } });
+    }
+    if (url === `/api/qa/tasks/${item.id}`) return snapshot(item, []);
+    if (url.includes(`/${item.id}/events`)) return live.response;
+    return conversations(url, options);
+  } });
+  try {
+    submit(view);
+    await until(() => answer(view) === '首轮半截');
+    assert.match(view.document.querySelector('#requestStatus').textContent, /服务正在恢复，恢复后自动回答/u);
+    assert.equal(view.document.querySelector('.answer-lifecycle-label').textContent, '服务正在恢复，恢复后自动回答');
+    view.document.querySelector('#sendButton').click();
+    await until(() => view.document.querySelector('.answer-lifecycle[data-status="cancelled"]'));
+    assert.equal(answer(view), '首轮半截');
+    assert.equal(view.requests.filter(row => row.options?.method === 'DELETE').length, 1);
+    assert.equal(posts(view).filter(row => row.url === '/api/qa/tasks').length, 1);
+  } finally { view.close(); }
+});
+
+test('a fixed introduction stays quiet with web intent, survives history, and allows a follow-up', async () => {
+  const item = task(undefined, undefined, { sourceIntent: 'web', question: '你是谁' });
+  const facts = { answer_basis: 'agent_general', answer_origin: 'fixed_introduction', source_count: 0, web_source_count: 0, source_intent: 'web_requested' };
+  const introduction = '我是合成介绍。';
+  let history = false;
+  let posted = 0;
+  const follow = task('synthetic-follow');
+  const fetchImpl = (url, options = {}) => {
+    if (url === '/api/qa/tasks' && options.method === 'POST') return json({ task: ++posted === 1 ? item : follow });
+    if (url === `/api/qa/tasks/${item.id}`) return snapshot({ ...item, status: 'succeeded' }, [
+      delta(1, introduction), { id: 2, event: 'done', data: facts }, terminal(3),
+    ]);
+    if (url === `/api/qa/tasks/${follow.id}`) return snapshot({ ...follow, status: 'succeeded' }, [
+      delta(1, '可以继续追问。'), done(2), terminal(3),
+    ]);
+    if (history && url === '/api/qa/conversations/synthetic-conversation') return json({
+      conversation: { conversationId: item.conversationId },
+      messages: [{ role: 'user', content: item.question }, { role: 'assistant', content: introduction, ...facts }],
+    });
+    return conversations(url, options);
+  };
+  const live = await openUi({ fetchImpl });
+  try {
+    submit(live, item.question);
+    await until(() => live.document.querySelector('.answer-lifecycle[data-status="done"]'));
+    assert.equal(answer(live), introduction);
+    assert.equal(live.document.querySelector('.evidence-status'), null);
+  } finally { live.close(); }
+  history = true;
+  const restored = await openUi({ fetchImpl, conversationId: item.conversationId });
+  try {
+    await until(() => answer(restored) === introduction);
+    assert.equal(restored.document.querySelector('.evidence-status'), null);
+    submit(restored, '后续问题');
+    await until(() => restored.document.querySelector('.message.assistant:last-of-type .message-content')?.textContent === '可以继续追问。');
+    const request = posts(restored).find(row => row.url === '/api/qa/tasks');
+    assert.equal(JSON.parse(request.options.body).conversationId, item.conversationId);
+  } finally { restored.close(); }
+});

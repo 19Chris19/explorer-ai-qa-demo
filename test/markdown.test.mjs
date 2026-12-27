@@ -109,3 +109,117 @@ test('growing text keeps the same elements, so a scrolled table or code block is
   update(host, '一段**话**\n\n- 项'); const fresh = document.createElement('div'); update(fresh, '一段**话**\n\n- 项');
   assert.equal(host.innerHTML, fresh.innerHTML);
 });
+
+test('a heading glued to a sentence becomes its own block while the answer streams and settles', () => {
+  const element = document.createElement('div');
+  update(element, '讲错。#', { answerComplete: false });
+  assert.equal(element.textContent.trim(), '讲错。#');
+  update(element, '讲错。# 我是', { answerComplete: false });
+  assert.equal(element.querySelector('p')?.textContent, '讲错。');
+  assert.equal(element.querySelector('h1')?.textContent, '我是');
+  update(element, '讲错。# 我是谁', { answerComplete: true });
+  assert.equal(element.querySelector('h1')?.textContent, '我是谁');
+  const complete = document.createElement('div');
+  update(complete, '讲错。# 我是谁', { answerComplete: true });
+  assert.equal(element.innerHTML, complete.innerHTML);
+});
+
+test('heading repair leaves C#, URLs, and code untouched', () => {
+  const text = '使用 C# 编写。\n\nhttps://example.test/path#fragment # 标签\n\n`讲错。# 示例`\n\n```txt\n讲错。# 原文\n```';
+  const element = document.createElement('div');
+  update(element, text);
+  assert.equal(element.querySelector('h1'), null);
+  assert.match(element.textContent, /使用 C# 编写。/u);
+  assert.equal(element.querySelector('a')?.href, 'https://example.test/path#fragment');
+  assert.equal(element.querySelector('p code')?.textContent, '讲错。# 示例');
+  assert.equal(element.querySelector('pre code')?.textContent, '讲错。# 原文\n');
+  const unicodeUrl = 'https://example.test/。###标题';
+  update(element, unicodeUrl);
+  assert.equal(element.querySelector('a')?.href, new URL(unicodeUrl).href);
+  assert.equal(element.querySelector('h3'), null);
+  assert.equal(globalThis.ImaAnswerMarkdown.answerMarkdownForCopy(unicodeUrl), unicodeUrl);
+});
+
+test('sentence closing punctuation can introduce an attached heading', () => {
+  for (const mark of ['：', ':', '…', '）', ')', '”', '」', '》']) {
+    const element = document.createElement('div');
+    update(element, `说明${mark}# 下一段`);
+    assert.equal(element.querySelector('p')?.textContent, `说明${mark}`);
+    assert.equal(element.querySelector('h1')?.textContent, '下一段');
+  }
+});
+
+test('internal citation markers disappear without touching normal references or code', () => {
+  const content = '存在[citation:markdown_11]。做不到的[m markdown_18]。[citation:markdown_3][citation:markdown_4]【citation:markdown_5】\`[citation:markdown_6]\` [1](@context-ref?id=1)';
+  for (const answerComplete of [false, true]) {
+    assert.equal(new JSDOM(render(content, { answerComplete })).window.document.body.textContent.trim(),
+      '存在。做不到的。[citation:markdown_6] 1');
+  }
+  for (const part of ['[', '[c', '[citation:markdown_', '[citation:markdown_11', '[m markdown_18', '【citation:markdown_5']) {
+    assert.equal(new JSDOM(render('存在' + part, { answerComplete: false })).window.document.body.textContent.trim(), '存在');
+  }
+  assert.equal(globalThis.ImaAnswerMarkdown.answerMarkdownForCopy(content),
+    '存在。做不到的。\`[citation:markdown_6]\` [1](@context-ref?id=1)');
+});
+
+test('same-line paired asterisks work next to punctuation while arithmetic stays literal', () => {
+  for (const answerComplete of [false, true]) {
+    const element = document.createElement('div');
+    update(element, '这是**“通用问答”**的入口。用**Hy4（快速）**回答。**优点：**能飞，2**3**4。 A**(beta)**。', { answerComplete });
+    assert.deepEqual([...element.querySelectorAll('strong')].map(node => node.textContent), ['“通用问答”', 'Hy4（快速）', '优点：', '(beta)']);
+    assert.match(element.textContent, /2\*\*3\*\*4/u);
+  }
+});
+
+test('a colon introduces the first item only when the next line has the same list kind', () => {
+  for (const answerComplete of [false, true]) {
+    const element = document.createElement('div');
+    update(element, '如下：- 一\n- 二', { answerComplete });
+    assert.deepEqual([...element.querySelectorAll('ul li')].map(node => node.textContent), ['一', '二']);
+    update(element, '如下：- 一\n1. 二', { answerComplete });
+    assert.equal(element.querySelector('p')?.textContent, '如下：- 一');
+    for (const item of ['**“先查”**：每次', '`先查`：每次', '[先查](https://example.test/)：每次']) {
+      update(element, `要点如下：- ${item}\n- **标出依据**`, { answerComplete });
+      assert.deepEqual([...element.querySelectorAll('ul li')].map(node => node.textContent), [item.includes('“') ? '“先查”：每次' : '先查：每次', '标出依据']);
+      assert.equal(element.querySelector('p')?.textContent, '要点如下：');
+    }
+  }
+});
+
+test('unambiguous missing spaces in headings and numbered lists are repaired', () => {
+  for (const answerComplete of [false, true]) {
+    const element = document.createElement('div');
+    update(element, '###优点\n\n1.第一\n2.第二\n\n1.5 米，#话题', { answerComplete });
+    assert.equal(element.querySelector('h3')?.textContent, '优点');
+    assert.deepEqual([...element.querySelectorAll('ol li')].map(node => node.textContent), ['第一', '第二']);
+    assert.equal(element.querySelector('p')?.textContent, '1.5 米，#话题');
+  }
+});
+
+test('single tildes are text and double tildes still make strikethrough', () => {
+  for (const answerComplete of [false, true]) {
+    const element = document.createElement('div');
+    update(element, '价格 100~200，时长 3~5 分钟，~~删除~~', { answerComplete });
+    assert.deepEqual([...element.querySelectorAll('del')].map(node => node.textContent), ['删除']);
+    assert.match(element.textContent, /100~200，时长 3~5/u);
+  }
+});
+
+test('dash-only lines are separators while equal signs still make Setext headings', () => {
+  for (const answerComplete of [false, true]) {
+    for (const separator of ['--', '---', '   -----']) {
+      const element = document.createElement('div');
+      update(element, `小结\n${separator}\n正文\n\n主标题\n===`, { answerComplete });
+      assert.deepEqual([...element.children].map(node => node.tagName), ['P', 'HR', 'P', 'H1']);
+    }
+  }
+});
+
+test('incremental emphasis completes and indented code remains inside its list', () => {
+  const element = document.createElement('div');
+  update(element, '这是**“通用', { answerComplete: false });
+  assert.equal(element.querySelector('strong'), null);
+  update(element, '这是**“通用问答”**的入口\n\n- 示例\n\n  ```txt\n  讲错。# 原文 **保留** 3~5\n  ```', { answerComplete: false });
+  assert.equal(element.querySelector('strong')?.textContent, '“通用问答”');
+  assert.equal(element.querySelector('li pre code')?.textContent, '讲错。# 原文 **保留** 3~5\n');
+});

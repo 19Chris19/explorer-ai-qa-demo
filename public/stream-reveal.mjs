@@ -15,7 +15,7 @@ export function settleTail(text) {
     const header = row.test(lines.at(-1) || '') && !row.test(lines.at(-2) || '');
     return text.slice(0, header ? start - lines.at(-1).length - 1 : start);
   }
-  if (/^\s{0,3}(?:#{1,6}|[-*+]|\d{1,3}[.)]?|>|`{1,2}|~{1,2}|\|)\s*$/u.test(line)) return text.slice(0, start);
+  if (/^\s{0,3}(?:#{1,6}|[-*+]|\d{1,3}[.)]?|>|`{1,2}|~{2}|\|)\s*$/u.test(line)) return text.slice(0, start);
   const open = line.lastIndexOf('[');
   if (open >= 0 && line.length - open < 240 && !/^\[[^\]]*\](?:$|[^(]|\([^)]*\))/u.test(line.slice(open))) line = line.slice(0, open);
   if (/^\[[^\]]*\]$/u.test(line.slice(open)) && open >= 0) line = line.slice(0, open);
