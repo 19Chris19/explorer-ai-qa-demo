@@ -216,7 +216,8 @@
       if (!next) return;
       for (const colon of token.raw.matchAll(/[:：]/gu)) {
         const at = start + colon.index + 1;
-        const first = listMarker.exec(token.raw.slice(colon.index + 1));
+        // The item may open with emphasis, code or a link, which is a separate token.
+        const first = listMarker.exec(source.slice(at, lineEnd));
         if (first && (first[1] ? first[1] === next[1] : first[2]?.at(-1) === next[2]?.at(-1))) {
           edits.push([at, at, '\n\n']);
           break;

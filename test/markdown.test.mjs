@@ -178,6 +178,11 @@ test('a colon introduces the first item only when the next line has the same lis
     assert.deepEqual([...element.querySelectorAll('ul li')].map(node => node.textContent), ['一', '二']);
     update(element, '如下：- 一\n1. 二', { answerComplete });
     assert.equal(element.querySelector('p')?.textContent, '如下：- 一');
+    for (const item of ['**“先查”**：每次', '`先查`：每次', '[先查](https://example.test/)：每次']) {
+      update(element, `要点如下：- ${item}\n- **标出依据**`, { answerComplete });
+      assert.deepEqual([...element.querySelectorAll('ul li')].map(node => node.textContent), [item.includes('“') ? '“先查”：每次' : '先查：每次', '标出依据']);
+      assert.equal(element.querySelector('p')?.textContent, '要点如下：');
+    }
   }
 });
 
