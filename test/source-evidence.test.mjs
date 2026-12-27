@@ -35,3 +35,10 @@ test('legacy history with no evidence contract remains quiet', () => {
     kind: 'none', verified: false,
   });
 });
+
+test('a fixed introduction needs no source notice even if web was requested', () => {
+  assert.deepEqual(inspectSourceEvidence({
+    answer_origin: 'fixed_introduction', answer_basis: 'agent_general', source_count: 0,
+    source_intent: 'web_requested', web_source_count: 0,
+  }, true), { kind: 'none', verified: false });
+});

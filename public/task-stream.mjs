@@ -67,24 +67,46 @@ export function createTaskReplay(task) {
     events.set(event.id, event);
     cursor = event.id;
   };
+  const emptyAnswer = attempt => ({ attempt, text: '', sources: [], sourceCount: 0, citationMap: {}, suggestions: [], process: [], done: null });
   const view = () => {
-    let text = '', sources = [], sourceCount = 0, done = null, error = false;
-    const process = [];
-    let citationMap = {}, suggestions = [];
-    let current = { ...task };
+    let answer = emptyAnswer(1), retained = null, error = false;
+    const current = { ...task };
+    delete current.heldAt;
     for (const { event, data = {} } of events.values()) {
-      if (event === 'delta' && typeof data.text === 'string') text += data.text;
-      if (event === 'sources') { sources = Array.isArray(data.sources) ? data.sources : []; sourceCount = data.sourceCount ?? sources.length; citationMap = data.citationMap || citationMap; }
-      if (event === 'process') process.push(data);
-      if (event === 'suggestions') suggestions = data.suggestions || suggestions;
-      if (event === 'done') { done = data; citationMap = data.citationMap || citationMap; suggestions = data.suggestions || suggestions; }
+      if (event === 'restart' && Number.isSafeInteger(data.attempt) && data.attempt > answer.attempt) {
+        if (!retained && answer.text) retained = answer;
+        answer = emptyAnswer(data.attempt);
+      }
+      if (event === 'delta' && typeof data.text === 'string') answer.text += data.text;
+      if (event === 'sources') {
+        answer.sources = Array.isArray(data.sources) ? data.sources : [];
+        answer.sourceCount = data.sourceCount ?? answer.sources.length;
+        answer.citationMap = data.citationMap || answer.citationMap;
+      }
+      if (event === 'process') answer.process.push(data);
+      if (event === 'suggestions') answer.suggestions = data.suggestions || answer.suggestions;
+      if (event === 'done') {
+        answer.done = data;
+        answer.citationMap = data.citationMap || answer.citationMap;
+        answer.suggestions = data.suggestions || answer.suggestions;
+        retained = null;
+      }
       if (event === 'error') error = true;
-      if (event === 'task.status' && taskStates.has(data.status)) current.status = data.status;
+      if (event === 'task.status' && taskStates.has(data.status)) {
+        current.status = data.status;
+        if (data.status === 'queued' && Number.isFinite(data.heldAt)) current.heldAt = data.heldAt;
+        else delete current.heldAt;
+      }
     }
-    // Snapshot metadata is newer than the events it contains.
-    if (isTerminalTask(task)) current.status = task.status;
-    return { task: current, cursor, text, sources, sourceCount, citationMap, suggestions, process, done, error };
+    // Snapshot status is authoritative through the last event it describes.
+    if (isTerminalTask(task) || cursor <= (task.lastEventId ?? 0)) {
+      current.status = task.status;
+      if (task.status === 'queued' && Number.isFinite(task.heldAt)) current.heldAt = task.heldAt;
+      else delete current.heldAt;
+    }
+    return { task: current, cursor, ...(retained || answer), error };
   };
+
   return {
     event(event) { ingest(event); return view(); },
     snapshot(data) {
@@ -100,7 +122,7 @@ export function createTaskReplay(task) {
       } else {
         for (const event of incoming) ingest(event);
       }
-      task = { ...task, ...data.task };
+      task = { ...task, ...data.task, heldAt: data.task.heldAt };
       return view();
     },
     view,

@@ -1160,9 +1160,10 @@ function renderAnswerLifecycle(lifecycle, timing) {
   const details = lifecycle.querySelector('.answer-lifecycle-details');
   lifecycle.companion?.setState(view.status);
   lifecycle.classList.toggle('is-slow', !view.settled && (timing.elapsedMs >= 8000 || (view.status === 'queued' && timing.queueWaitMs >= 3000)));
-  if (label.textContent !== view.label) {
+  const text = timing.held && !view.settled ? t('taskHeld') : view.label;
+  if (label.textContent !== text) {
     const first = !label.textContent;
-    label.textContent = view.label;
+    label.textContent = text;
     if (!first && !view.settled && !reducedMotion()) label.animate?.([{ opacity: 0, transform: 'translateY(7px)' }, { opacity: 1, transform: 'none' }], { duration: 340, easing: spring });
   }
   if (details.textContent !== view.details) details.textContent = view.details;
@@ -1400,8 +1401,7 @@ function createMessage(role, text, sources = [], sourceCount, evidence = {}, his
   const content = document.createElement('div'); content.className = 'message-content';
   if (role === 'user') content.textContent = text || '';
   else {
-    const prepared = historic ? globalThis.ImaAnswerMarkdown?.prepareLegacyAnswer(text || '') : null;
-    renderAnswer(content, prepared?.text ?? text ?? '', sources, true, { ...evidence, partial: evidence.complete === false || evidence.interrupted === true });
+    renderAnswer(content, text ?? '', sources, true, { ...evidence, partial: evidence.complete === false || evidence.interrupted === true });
   }
   outer.append(content);
   if (role === 'user') {
@@ -1476,7 +1476,7 @@ function setEvidenceStatus(message, evidence, requestedWeb = false) {
     web_present: t('webSources').replace('{count}', String(evidence.count)),
     none: '',
   };
-  const text = labels[evidence?.kind] || (requestedWeb ? t('evidenceUnverified') : '');
+  const text = labels[evidence?.kind] ?? (requestedWeb ? t('evidenceUnverified') : '');
   if (!text) return;
   const note = document.createElement('div');
   note.className = `evidence-status${evidence?.verified ? ' verified' : ''}`;
@@ -1705,6 +1705,7 @@ async function streamAnswer(initialTask, job = null, pending = {}) {
   const current = () => !controller.signal.aborted && epoch === state.viewEpoch;
   const connectionNotice = phase => {
     if (!current()) return;
+    if (Number.isFinite(lastView?.task.heldAt)) { status(t('taskHeld')); return; }
     if (phase === 'confirming') setProjectionLabel(pending.projection, 'confirming');
     if (phase !== 'connected') status(t(phase === 'confirming' ? 'taskConfirming' : 'taskReconnecting'));
     else status(t(lastView?.text ? 'taskGenerating' : state.activeTask?.status === 'queued' ? 'taskQueued' : 'taskConnecting'));
@@ -1740,6 +1741,7 @@ async function streamAnswer(initialTask, job = null, pending = {}) {
   };
   const update = view => {
     if (!current()) return;
+    const replaced = lastView && lastView.attempt !== view.attempt;
     lastView = view;
     state.activeTask = view.task;
     const activeJob = state.queuedJobs.find(job => job.taskId === task.id);
@@ -1749,9 +1751,20 @@ async function streamAnswer(initialTask, job = null, pending = {}) {
       renderQueue();
     }
     beginTurn(view.task);
+    if (replaced) {
+      reply.querySelector('.answer-process')?.remove();
+      processView = createAnswerProcess(reply, { locale: ui.locale });
+      processCount = 0;
+      processStart = undefined;
+      lifecycle.trail?.remove();
+      lifecycle.trail = createAnswerTrail(lifecycle, { locale: ui.locale, reduced: reducedMotion });
+      lifecycle.append(lifecycle.querySelector('.answer-lifecycle-details'));
+    }
     Object.assign(lifecycleTiming, taskLifecycleTiming(view.task, lifecycleTiming));
+    const held = Number.isFinite(view.task.heldAt);
+    lifecycleTiming.held = held;
     const step = view.process.findLast?.(item => item.status === 'running')?.phase;
-    if (view.text) lifecycleTiming.phase = 'generating';
+    if (!held && view.text) lifecycleTiming.phase = 'generating';
     else if (view.task.status === 'running' && view.sourceCount) lifecycleTiming.phase = 'composing';
     else if (view.task.status === 'running' && step) lifecycleTiming.phase = { knowledge: 'retrieving', web: 'searching', answer: 'composing' }[step] || lifecycleTiming.phase;
     lifecycleTiming.sources = view.sourceCount || 0;
@@ -1760,20 +1773,20 @@ async function streamAnswer(initialTask, job = null, pending = {}) {
     renderAnswerLifecycle(lifecycle, elapsedLifecycleTiming(lifecycleTiming));
     if (state.activeWebRequest) setWebRequestState(view.task.status === 'running' ? 'searching' : 'idle');
     if (view.task.status === 'queued' && !view.text && !view.process.length && !view.done) {
-      status(t('taskQueued'));
+      status(t(held ? 'taskHeld' : 'taskQueued'));
       scrollBottom();
       return;
     }
     content.classList.toggle('typing', !view.text && view.task.status === 'running');
     // The reveal always renders a prefix of the full value; snapshots are never appended.
-    if (view.text) { if (restored) reveal.adopt(view); else reveal.push(view); restored = false; }
+    if (view.text) { if (restored || replaced) reveal.adopt(view); else reveal.push(view); restored = false; }
     const seenAt = replayed ? undefined : performance.now();
     if (!replayed && lifecycleTiming.startedAt !== null) processStart ??= processView.start(lifecycleTiming.startedAt) ?? true;
     for (; processCount < view.process.length; processCount += 1) processView.push(view.process[processCount], seenAt);
     const copy = answerCopies.get(reply);
     if (copy) { copy.text = view.text; copy.sources = view.sources; }
-    if (view.text) {
-      status(t('taskGenerating'));
+    if (held || view.text) {
+      status(t(held ? 'taskHeld' : 'taskGenerating'));
     } else scrollBottom({ smooth: true });
   };
   const frameUpdate = createFrameUpdater(update);
@@ -1851,7 +1864,7 @@ async function streamAnswer(initialTask, job = null, pending = {}) {
     if (complete) {
       const evidence = inspectSourceEvidence(view.done, task.sourceIntent === 'web', view.sources.length);
       setEvidenceStatus(reply, evidence, task.sourceIntent === 'web');
-      if (task.sourceIntent === 'web') setWebRequestState(evidence.kind === 'requested_web_found' ? 'verified' : 'missing');
+      if (task.sourceIntent === 'web') setWebRequestState(evidence.kind === 'none' ? 'idle' : evidence.kind === 'requested_web_found' ? 'verified' : 'missing');
       if (Number.isFinite(view.done.timing?.elapsed_ms)) renderAnswerLifecycle(lifecycle, {
         elapsedMs: view.done.timing.elapsed_ms, queueWaitMs: view.done.timing.queue_wait_ms || 0, outcome: 'done',
       });

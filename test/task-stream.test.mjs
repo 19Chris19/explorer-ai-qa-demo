@@ -214,3 +214,28 @@ test('events expiring between snapshot and subscription recover from a fresh sna
   assert.equal(reads, 2);
   assert.equal(streams, 1);
 });
+
+test('held jobs remain queued and one whole answer replaces the first attempt on done', () => {
+  const replay = createTaskReplay(task);
+  const firstSources = [{ index: 1, title: '旧来源' }];
+  const newSources = [{ index: 1, title: '新来源' }];
+  replay.event(event(1, 'sources', { sources: firstSources }));
+  replay.event(delta(2, '首轮半截'));
+  const held = replay.event(event(3, 'task.status', { status: 'queued', heldAt: 42 }));
+  assert.equal(held.task.heldAt, 42);
+  assert.equal(held.text, '首轮半截');
+  replay.event(status(4, 'running'));
+  assert.equal(replay.view().task.heldAt, undefined);
+  replay.event(event(5, 'restart', { attempt: 2 }));
+  replay.event(event(6, 'sources', { sources: newSources }));
+  assert.deepEqual(replay.event(delta(7, '完整回答')).sources, firstSources);
+  assert.equal(replay.view().text, '首轮半截');
+  assert.equal(replay.event(done(8)).text, '完整回答');
+  assert.deepEqual(replay.view().sources, newSources);
+  const terminal = [event(1, 'superseded', {}), event(2, 'superseded', {}),
+    event(3, 'task.status', { status: 'queued', heldAt: 42 }), status(4, 'running'),
+    event(5, 'restart', { attempt: 2 }), event(6, 'sources', { sources: newSources }),
+    delta(7, '完整回答'), done(8), status(9, 'succeeded')];
+  assert.equal(replay.snapshot(snapshot(terminal, 'succeeded')).text, '完整回答');
+  assert.deepEqual(createTaskReplay(task).snapshot(snapshot(terminal, 'succeeded')).sources, newSources);
+});

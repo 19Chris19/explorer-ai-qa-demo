@@ -1,6 +1,7 @@
 const ANSWER_BASES = new Set(['knowledge', 'web', 'mixed', 'agent_general', 'provider_fallback']);
 
 export function inspectSourceEvidence(data = {}, requestedWeb = false, fallbackSourceCount = 0) {
+  if (data.answer_origin === 'fixed_introduction') return { kind: 'none', verified: false };
   const sourceCount = parseCount(data.source_count ?? data.sourceCount ?? fallbackSourceCount);
   const rawKnowledge = data.knowledge_source_count ?? data.knowledgeSourceCount;
   const rawWeb = data.web_source_count ?? data.webSourceCount;

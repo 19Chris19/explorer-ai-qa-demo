@@ -172,3 +172,7 @@ test('tables appear by whole rows, never as raw pipes', () => {
   assert.equal(settleTail(`| 甲 | 乙 |\n${rule}\n| 1 | 2 |\n后文 **半`), `| 甲 | 乙 |\n${rule}\n| 1 | 2 |\n后文 **半**`);
   assert.equal(settleTail('```\n| 甲 |'), '```\n| 甲 |');
 });
+
+test('a single tilde stays visible when it arrives on its own line', () => {
+  assert.equal(settleTail('范围\n~'), '范围\n~');
+});

@@ -40,7 +40,7 @@ test('installer locks project and removes ambient Compose interpolation without 
 test('deploy.sh uses recorded project/images despite environment pollution and reloads changed locks', () => {
   const root = fixture();
   try {
-    for (const file of ['deploy.sh', 'deploy/bundle.sh', 'deploy/bundle.env']) copyFileSync(new URL(`../${file}`, import.meta.url), join(root, file));
+    for (const file of ['deploy.sh', 'deploy/bundle.sh', 'release-semver.txt', 'deploy/bundle.env']) copyFileSync(new URL(`../${file}`, import.meta.url), join(root, file));
     // Fake Docker records arguments, inherited overrides and the selected lock; no services run.
     writeFileSync(join(root, 'bin/docker'), '#!/bin/sh\nprintf "%s\\n" "$@"\nprintf "ambient=%s,%s,%s,%s,%s\\n" "${COMPOSE_PROJECT_NAME-}" "${COMPOSE_FILE-}" "${WEB_HOST_PORT-}" "${COMPOSE_PROFILES-}" "${DEMO_ASSET_PREFIX-}"\nprintf "images=%s,%s\\n" "${PROVIDER_IMAGE-}" "${EXPLORER_IMAGE-}"\ncat .docker-lab/release.env\n', { mode: 0o755 });
     const run = () => spawnSync('sh', ['deploy.sh', 'check'], { cwd: root, env: { ...polluted, PATH: `${join(root, 'bin')}:${process.env.PATH}` }, encoding: 'utf8' });
@@ -71,7 +71,7 @@ for (const failNewCheck of [false, true]) test(`deploy upgrade and rollback use 
   const root = fixture();
   const nextImage = `ghcr.io/19chris19/explorer-ai-qa-demo@sha256:${'d'.repeat(64)}`;
   try {
-    for (const file of ['deploy.sh', 'deploy/bundle.sh', 'deploy/bundle.env']) copyFileSync(new URL(`../${file}`, import.meta.url), join(root, file));
+    for (const file of ['deploy.sh', 'deploy/bundle.sh', 'release-semver.txt', 'deploy/bundle.env']) copyFileSync(new URL(`../${file}`, import.meta.url), join(root, file));
     writeFileSync(join(root, '.docker-lab/deployment.json'), '{}');
     writeFileSync(join(root, '.docker-lab/explorer.env'), '# synthetic empty configuration\n');
     writeFileSync(join(root, 'bin/docker'), `#!${process.execPath}

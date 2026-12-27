@@ -3,11 +3,17 @@ $root = $PSScriptRoot
 $bundle = @{}
 foreach ($line in Get-Content (Join-Path $root 'deploy/bundle.env')) {
   if ($line -eq '' -or $line.StartsWith('#')) { continue }
-  if ($line -notmatch '^(STATUS|WEBSITE_VERSION|PROVIDER_TAG)=([a-z0-9.]+)$') { throw 'Invalid deployment bundle' }
+  if ($line -notmatch '^(STATUS|WEBSITE_VERSION|PROVIDER_TAG)=([A-Za-z0-9.-]+)$') { throw 'Invalid deployment bundle' }
   if ($bundle.ContainsKey($Matches[1])) { throw 'Duplicate deployment bundle field' }
   $bundle[$Matches[1]] = $Matches[2]
 }
-if ($bundle.STATUS -notin @('candidate', 'released') -or $bundle.PROVIDER_TAG -notmatch '^v\d+\.\d+\.\d+$' -or $bundle.WEBSITE_VERSION -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid deployment bundle' }
+$releasePattern = (Get-Content (Join-Path $root 'release-semver.txt') -Raw).Trim()
+if ($bundle.STATUS -cnotin @('candidate', 'released') -or
+    $bundle.PROVIDER_TAG -cnotmatch ('^v' + $releasePattern + '$') -or
+    $bundle.WEBSITE_VERSION -cnotmatch ('^' + $releasePattern + '$') -or
+    ($bundle.STATUS -eq 'released' -and $bundle.WEBSITE_VERSION -notlike '*-*' -and $bundle.PROVIDER_TAG -like '*-*')) {
+  throw 'Invalid deployment bundle'
+}
 if ($bundle.STATUS -eq 'candidate' -and -not $env:PROVIDER_SOURCE_DIR) { throw 'Unpublished candidate requires reviewed PROVIDER_SOURCE_DIR' }
 $source = if ($env:PROVIDER_SOURCE_DIR) { $env:PROVIDER_SOURCE_DIR } else { Join-Path $root ('.maintenance/provider-' + $bundle.PROVIDER_TAG) }
 if ($bundle.STATUS -eq 'candidate' -and -not (Test-Path $source -PathType Container)) { throw 'Reviewed candidate source directory does not exist' }

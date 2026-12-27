@@ -127,6 +127,7 @@ function projectData(name, data = {}) {
       'knowledgeSourceCount', 'webSourceCount', 'complete', 'interrupted']) {
       if (Object.hasOwn(rest, key)) result[key] = rest[key];
     }
+    if (rest.answer_origin === 'fixed_introduction') result.answer_origin = rest.answer_origin;
     if (object(rest.timing)) result.timing = { elapsed_ms: Number(rest.timing.elapsed_ms) || 0, queue_wait_ms: Number(rest.timing.queue_wait_ms) || 0 };
     return { ...result, ...presentationMetadata(rest) };
   }

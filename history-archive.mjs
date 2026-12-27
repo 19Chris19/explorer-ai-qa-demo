@@ -24,10 +24,11 @@ function date(value) {
 const timestamp = value => typeof value === 'number' ? value : Date.parse(value);
 function evidence(value) {
   if (value === null) return;
-  keys(value, ['source_count', 'knowledge_source_count', 'web_source_count', 'answer_basis', 'source_intent', 'sourceIntent', 'complete', 'interrupted', 'timing', 'process']);
+  keys(value, ['source_count', 'knowledge_source_count', 'web_source_count', 'answer_basis', 'answer_origin', 'source_intent', 'sourceIntent', 'complete', 'interrupted', 'timing', 'process']);
   if (Object.hasOwn(value, 'sourceIntent') && Object.hasOwn(value, 'source_intent') && value.sourceIntent !== value.source_intent) fail();
   for (const [key, item] of Object.entries(value)) {
     if (key.endsWith('_count')) { if (!Number.isInteger(item) || item < 0 || item > 100) fail(); }
+    else if (key === 'answer_origin') { if (item !== 'fixed_introduction') fail(); }
     else if (key === 'answer_basis') { if (!['', 'knowledge', 'web', 'mixed', 'agent_general', 'provider_fallback'].includes(item)) fail(); }
     else if (key === 'source_intent' || key === 'sourceIntent') { if (!['', 'web_requested'].includes(item)) fail(); }
     else if (['complete', 'interrupted'].includes(key)) { if (typeof item !== 'boolean') fail(); }
