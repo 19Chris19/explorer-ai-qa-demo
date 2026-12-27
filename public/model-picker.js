@@ -95,8 +95,10 @@
     function place(){
       if(!dialog.open)return;
       const r=button.getBoundingClientRect(),phone=global.matchMedia?.('(max-width: 640px), (hover: none)')?.matches,edge=phone?12:16;
+      // A wide touch screen keeps the button at the right edge, where only its left side moves with the name.
+      const narrow=global.matchMedia?.('(max-width: 640px)')?.matches;
       dialog.style.position='fixed';dialog.style.margin='0';
-      const w=dialog.offsetWidth,h=dialog.offsetHeight,left=Math.max(edge,Math.min(phone?r.left:r.right-w,innerWidth-w-edge));
+      const w=dialog.offsetWidth,h=dialog.offsetHeight,left=Math.max(edge,Math.min(narrow?r.left:r.right-w,innerWidth-w-edge));
       // On a phone it rests on the button itself; with more room it clears the whole composer.
       const shell=phone?r:button.closest('form')?.getBoundingClientRect()||r;const above=shell.top-h-8,below=shell.bottom+8;
       const top=Math.max(12,Math.min(above>=12?above:below,innerHeight-h-12));
