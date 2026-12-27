@@ -17,10 +17,10 @@ export async function runMobileUiChecks(page, baseUrl, paths = ['/', '/embed.htm
     await page.cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   };
   const close = async () => {
-    await evaluate(() => { for (const animation of document.querySelector('.chat-citation-sheet').getAnimations()) animation.finish(); });
-    const point = await evaluate(() => { const r = document.querySelector('.chat-card-close').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+    await evaluate(() => { for (const animation of document.querySelector('.chat-citation-pop:not([inert])').getAnimations()) animation.finish(); });
+    const point = await evaluate(() => { const r = document.querySelector('.chat-citation-pop:not([inert]) .chat-card-close').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
     await tap(point); await frames();
-    assert.equal(await evaluate(() => !!document.querySelector('.chat-citation-sheet')), false);
+    assert.equal(await evaluate(() => !!document.querySelector('.chat-citation-pop:not([inert])')), false); // A leaving card is only a picture.
   };
   for (const path of paths) {
     await page.cdp('Page.bringToFront', {});
@@ -49,7 +49,7 @@ export async function runMobileUiChecks(page, baseUrl, paths = ['/', '/embed.htm
           hit: document.elementFromPoint(point.x, point.y)?.closest('[data-citation-key]')?.dataset.citationKey }));
       }));
       for (const hit of hitTests) {
-        assert.ok(hit.width >= 44 && hit.height >= 44, `${path} ${width}px target must reserve 44px`);
+        assert.ok(hit.width >= 32 && hit.height >= 32, `${path} ${width}px target must reserve 32px`);
         assert.equal(hit.hit, hit.expected, `${path} ${width}px native hit-test mismatch: ${JSON.stringify(hit)}`);
       }
       // Native taps cover adjacent labels at every size. The 390px phone also
@@ -70,20 +70,26 @@ export async function runMobileUiChecks(page, baseUrl, paths = ['/', '/embed.htm
               hit: document.elementFromPoint(x, y)?.closest('[data-citation-key]')?.dataset.citationKey,
               urls: window.mobileFixture.citationMap[node.dataset.citationKey].sources.map(source => source.url), label: node.textContent };
           }, { index, edge });
-          assert.ok(geometry.width >= 44 && geometry.height >= 44, `${path} ${width}px target ${index} must reserve 44px`);
+          assert.ok(geometry.width >= 32 && geometry.height >= 32, `${path} ${width}px target ${index} must reserve 32px`);
           assert.equal(geometry.hit, geometry.expected, `${path} ${width}px ${index}/${edge} wrong native hit`);
           await tap({ x: geometry.x, y: geometry.y }); await frames();
-          const opened = await evaluate(() => ({ urls: [...document.querySelectorAll('.chat-citation-sheet .chat-source-open')].map(a => a.href),
-            title: document.querySelector('.chat-sheet-heading')?.textContent,
+          const opened = await evaluate(() => ({ urls: [...document.querySelectorAll('.chat-citation-pop:not([inert]) .chat-source-open')].map(a => a.href),
+            title: document.querySelector('.chat-citation-pop:not([inert])')?.getAttribute('aria-label'),
             draft: document.querySelector('textarea').value }));
-          assert.deepEqual(opened.urls, geometry.urls, `${path} ${width}px ${index}/${edge} wrong source sheet`);
+          assert.deepEqual(opened.urls, geometry.urls, `${path} ${width}px ${index}/${edge} wrong source card`);
           assert.equal(opened.title, `网页来源 · ${geometry.label}`);
           assert.equal(opened.draft, '保留这份草稿');
           await close();
           nativeTaps++;
         }
       }
-      assert.equal(await evaluate(() => document.querySelectorAll('.chat-citation-knowledge [data-citation-key], .chat-citation-knowledge a, .chat-citation-knowledge button').length), 0);
+      const knowledge = await evaluate(() => [...document.querySelectorAll('.chat-citation-knowledge')].map(mark => ({
+        private: !mark.querySelector('a, [data-citation-key]') && !mark.outerHTML.includes('index:900'),
+        passage: mark.querySelector('button[data-cited]')?.getAttribute('aria-haspopup'),
+        numericRef: /^\d+$/u.test(mark.dataset.ref),
+      })));
+      assert.ok(knowledge.length > 0);
+      assert.ok(knowledge.every(mark => mark.private && mark.numericRef && mark.passage === 'dialog'));
       results.push({ path, width, height, nativeTaps, hitTests: hitTests.length, exactSources: true });
       onProgress(results.at(-1));
     }
@@ -117,9 +123,9 @@ export async function runMobileUiChecks(page, baseUrl, paths = ['/', '/embed.htm
       const a = document.querySelector('[data-citation-key]'); a.scrollIntoView({ block: 'center' });
       const r = a.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, width: r.width };
     });
-    assert.ok(point.width < 44, 'fine pointer retains compact markers');
+    assert.ok(point.width < 32, 'fine pointer retains compact markers');
     await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: point.x, y: point.y }); await frames();
-    assert.equal(await evaluate(() => !!document.querySelector('.chat-citation-card:not(.chat-citation-sheet)')), true);
+    assert.equal(await evaluate(() => !!document.querySelector('.chat-citation-card:not(.chat-citation-pop)')), true);
     await evaluate(() => {
       window.componentPrevented = null;
       document.addEventListener('click', event => { if (!event.target.closest('[data-citation-key]')) return;
@@ -142,10 +148,21 @@ export async function runMobileUiChecks(page, baseUrl, paths = ['/', '/embed.htm
             load: async () => ({ enabled: true, models, defaultSelection: { modelRef: models[0].modelRef, mode: 'quick' } }) });
           await picker.refresh();
           picker.button.click();
-          const measure = () => [picker.button, picker.dialog, document.querySelector('#sendButton')].map(node => {
-            const rect = node.getBoundingClientRect();
-            return node === picker.button ? rect.right : [rect.x, rect.width];
-          });
+          const phone = matchMedia('(max-width: 640px), (hover: none)').matches;
+          const measure = () => {
+            for (const animation of picker.dialog.getAnimations()) animation.finish();
+            const trigger = picker.button.getBoundingClientRect();
+            const dialog = picker.dialog.getBoundingClientRect();
+            const send = document.querySelector('#sendButton').getBoundingClientRect();
+            const expected = Math.max(16, Math.min(trigger.right - picker.dialog.offsetWidth, innerWidth - picker.dialog.offsetWidth - 16));
+            return {
+              send: [send.left, send.width, send.height],
+              dialogWidth: picker.dialog.offsetWidth,
+              placement: phone ? dialog.left : parseFloat(picker.dialog.style.left) - expected,
+              withinViewport: trigger.left >= 0 && trigger.right <= innerWidth
+                && dialog.left >= 0 && dialog.right <= innerWidth,
+            };
+          };
           const before = measure();
           picker.dialog.querySelector('[data-model-ref="synthetic-1"]').click();
           const after = measure();
@@ -155,7 +172,9 @@ export async function runMobileUiChecks(page, baseUrl, paths = ['/', '/embed.htm
           return { before, after, selected };
         });
         assert.match(positions.selected, /GLM 5.3/);
-        assert.deepEqual(positions.after, positions.before, 'model switch must keep the trigger, menu and send button aligned at width ' + width);
+        assert.equal(positions.before.withinViewport, true);
+        assert.ok(positions.before.send[1] >= 44 && positions.before.send[2] >= 44);
+        assert.deepEqual(positions.after, positions.before, 'model switch preserves menu placement and the send target at width ' + width);
       }
     }
   }

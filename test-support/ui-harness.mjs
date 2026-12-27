@@ -15,7 +15,7 @@ export async function until(predicate) {
   throw new Error('Synthetic UI did not reach the expected state');
 }
 
-export async function openUi({ fetchImpl, setup, conversationId = '', presentation = false } = {}) {
+export async function openUi({ fetchImpl, setup, conversationId = '', presentation = false, frameScheduler } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'explorer-ui-'));
   const dom = new JSDOM(readFileSync(join(root, 'public/index.html'), 'utf8'), {
     url: 'http://127.0.0.1:4318/', pretendToBeVisual: true, runScripts: 'outside-only',
@@ -26,7 +26,7 @@ export async function openUi({ fetchImpl, setup, conversationId = '', presentati
   if (conversationId) window.sessionStorage.setItem('qa-native-conversation-id', conversationId);
   setup?.(window);
   const requests = [];
-  const globals = ['ChatModelPicker', 'window', 'document', 'localStorage', 'sessionStorage', 'ResizeObserver', 'requestAnimationFrame', 'cancelAnimationFrame', 'getComputedStyle', 'fetch', 'ChatPresentation', 'ImaAnswerMarkdown'];
+  const globals = ['ChatModelPicker', 'window', 'document', 'innerHeight', 'localStorage', 'sessionStorage', 'ResizeObserver', 'requestAnimationFrame', 'cancelAnimationFrame', 'getComputedStyle', 'fetch', 'ChatPresentation', 'ImaAnswerMarkdown'];
   const saved = new Map(globals.map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   const json = data => ({ ok: true, json: async () => data });
   const fetchMock = async (url, options) => {
@@ -57,9 +57,10 @@ export async function openUi({ fetchImpl, setup, conversationId = '', presentati
     for (const name of readdirSync(join(root, 'public')).filter(name => name.endsWith('.mjs'))) copyFileSync(join(root, 'public', name), join(dir, name));
     for (const name of ['question-rotation.mjs', 'source-evidence.mjs']) copyFileSync(join(root, name), join(dir, name));
     Object.assign(globalThis, {
-      window, document: window.document, localStorage: window.localStorage, sessionStorage: window.sessionStorage,
+      window, document: window.document, innerHeight: window.innerHeight, localStorage: window.localStorage, sessionStorage: window.sessionStorage,
       ResizeObserver: class { observe() {} disconnect() {} },
-      requestAnimationFrame: fn => window.setTimeout(fn, 0), cancelAnimationFrame: id => window.clearTimeout(id), fetch: fetchMock,
+      requestAnimationFrame: frameScheduler?.schedule ?? (fn => window.setTimeout(fn, 0)),
+      cancelAnimationFrame: frameScheduler?.cancel ?? (id => window.clearTimeout(id)), fetch: fetchMock,
       getComputedStyle: window.getComputedStyle.bind(window),
     });
     window.eval(readFileSync(join(root, 'public/chat-controls.js'), 'utf8'));

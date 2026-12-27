@@ -11,7 +11,17 @@ test('late directory response cannot replace another conversation or clear draft
  assert.match(picker.button.textContent,/new/);assert.doesNotMatch(picker.button.textContent,/late old/);assert.equal(w.document.querySelector('textarea').value,'保留的草稿');
 });
 test('unavailable directory blocks sends; legacy and disabled kernels retain old behavior',async t=>{const f=await setup(t,{load:async()=>({enabled:true,models:[],reason:'default_not_configured'})});assert.equal(f.picker.capture(),null);assert.match(f.notices.at(-1),/默认模型/);const legacy=await setup(t,{load:async()=>({enabled:true,legacy:true,models:[],reason:'legacy_session'})});assert.equal(legacy.picker.capture(),undefined);const off=await setup(t,{load:async()=>({enabled:false,models:[]})});assert.equal(off.picker.button.hidden,true);assert.equal(off.picker.capture(),undefined);});
-test('requested model information is rendered as text with unconfirmed upstream version',async t=>{const{w}=await setup(t);w.ChatModelPicker.renderSelection(w.document.body,{name:'<img src=x onerror=1>',mode:'deep'});assert.equal(w.document.querySelector('details img'),null);assert.match(w.document.querySelector('details').textContent,/未确认/);});
+test('requested model details render as text without claiming an upstream model version', async t => {
+ const {w}=await setup(t);
+ const name='<img src=x onerror=1>';
+ w.ChatModelPicker.renderSelection(w.document.body,{name,mode:'deep',reported:'synthetic upstream version'});
+ const details=w.document.querySelector('.model-answer-selection');
+ assert.equal(details.querySelector('img'),null);
+ assert.match(details.querySelector('summary').textContent,/深度/u);
+ assert.ok(details.querySelector('summary').textContent.includes(name));
+ assert.ok(details.querySelector('span').textContent.trim());
+ assert.doesNotMatch(details.textContent,/synthetic upstream version/u);
+});
 
 test('compact model list has one mode control, check state and keyboard navigation',async t=>{
  const {w,picker}=await setup(t);picker.button.click();
@@ -35,10 +45,33 @@ test('removed selection is not replaced by refreshed default and disabled choice
  changed=true;await picker.refresh('',true);assert.equal(picker.capture(),null);
 });
 
-test('desktop menu anchors above its trigger and repositions when a model note changes its height',async t=>{
- const {w,picker}=await setup(t);Object.defineProperty(picker.dialog,'offsetHeight',{get:()=>320});Object.defineProperty(picker.dialog,'offsetWidth',{get:()=>320});
- picker.button.getBoundingClientRect=()=>({left:200,right:520,top:450,bottom:494});picker.button.click();
- assert.equal(picker.dialog.style.top,'120px');assert.equal(picker.dialog.style.left,'200px');
- picker.button.getBoundingClientRect=()=>({left:210,right:530,top:440,bottom:484});w.dispatchEvent(new w.Event('scroll'));
- assert.equal(picker.dialog.style.top,'110px');assert.equal(picker.dialog.style.left,'210px');
+test('desktop menu anchors 8px above the form, falling back to the trigger', async t => {
+ const {w,picker}=await setup(t);
+ let height=320;
+ Object.defineProperty(picker.dialog,'offsetHeight',{get:()=>height});
+ Object.defineProperty(picker.dialog,'offsetWidth',{get:()=>320});
+ picker.button.getBoundingClientRect=()=>({left:200,right:520,top:450,bottom:494});
+ picker.button.click();
+ assert.equal(picker.dialog.style.top,'122px');
+ assert.equal(picker.dialog.style.left,'200px');
+ const form=w.document.createElement('form');
+ picker.button.parentElement.before(form);
+ form.append(picker.button);
+ form.getBoundingClientRect=()=>({top:410,bottom:505});
+ picker.button.getBoundingClientRect=()=>({left:210,right:530,top:440,bottom:484});
+ w.dispatchEvent(new w.Event('scroll'));
+ assert.equal(picker.dialog.style.top,'82px');
+ assert.equal(picker.dialog.style.left,'210px');
+ height=350;
+ w.dispatchEvent(new w.Event('scroll'));
+ assert.equal(picker.dialog.style.top,'52px');
+});
+test('on a phone the menu rests on its own button, points back at it and survives a closing keyboard', async t => {
+ const {w,picker}=await setup(t);w.matchMedia=query=>({matches:query.includes('max-width: 640px')});
+ Object.defineProperty(picker.dialog,'offsetHeight',{get:()=>290});Object.defineProperty(picker.dialog,'offsetWidth',{get:()=>304});
+ let top=600;picker.button.getBoundingClientRect=()=>({left:20,right:220,top,bottom:top+44,width:200,height:44});
+ picker.button.click();
+ assert.equal(picker.dialog.style.left,'20px');assert.equal(picker.dialog.style.top,'302px');assert.equal(picker.dialog.style.transformOrigin,'100px 320px');
+ top=700;w.dispatchEvent(new w.Event('resize'));assert.equal(picker.dialog.open,true);assert.equal(picker.dialog.style.top,'402px');
+ w.innerWidth=500;w.dispatchEvent(new w.Event('resize'));assert.equal(picker.dialog.open,false);
 });

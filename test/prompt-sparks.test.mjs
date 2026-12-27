@@ -62,13 +62,18 @@ test('web diffusion is independent of theme accent and does not tint the whole s
   assert.match(css, /--web-glow-blue: #0066ff/);
   assert.match(css, /--web-glow-cyan: #00d8ff/);
   assert.match(css, /--web-spark: #00a3ff/);
-  for (const selector of ['.app-page .composer::before', '.app-page .composer.is-web-armed', '.app-page .composer.is-web-searching']) {
-    const block = css.slice(css.indexOf(`${selector} {`)).split('}')[0];
-    assert.match(block, /var\(--web-glow-/);
-    assert.doesNotMatch(block, /var\(--accent/);
-  }
-  const armed = css.slice(css.indexOf('.app-page .composer.is-web-armed {')).split('}')[0];
-  assert.match(armed, /background: var\(--surface\)/);
+  const block = selector => {
+    const start = css.indexOf(`${selector} {`);
+    assert.ok(start >= 0, selector);
+    return css.slice(start).split('}')[0];
+  };
+  const diffusion = block('.app-page .composer::before');
+  assert.match(diffusion, /radial-gradient.*var\(--web-glow-cyan\).*var\(--web-glow-blue\).*transparent 66%/);
+  assert.match(diffusion, /opacity: 0/);
+  assert.match(block('.app-page .composer:is(.is-web-armed, .is-web-searching)::before'), /opacity: 1/);
+  const active = block('.app-page .composer:is(.is-web-armed, .is-web-searching)');
+  assert.match(active, /border-color:.*var\(--web-glow-blue\)/);
+  assert.doesNotMatch(diffusion + active, /var\(--accent|\bbackground(?:-color)?:\s*(?!radial-gradient)#[a-f0-9]/i);
 });
 
 test('sparks preserve requested state across reduced motion and page visibility', () => {

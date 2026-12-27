@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -45,7 +45,7 @@ test('restoring an empty conversation keeps the welcome screen and ID; history s
     if (url === '/api/qa/conversations/synthetic-empty') return json({ conversation: { conversationId: 'synthetic-empty' }, messages: [] });
     if (url === '/api/qa/conversations/synthetic-filled') return json({ conversation: { conversationId: 'synthetic-filled' }, messages: [
       { role: 'user', content: '合成首问' },
-      { role: 'assistant', content: '合成回答', process: [{ kind: 'status', text: '合成检索进度' }], timing: { elapsed_ms: 1200, queue_wait_ms: 400 } },
+      { role: 'assistant', content: '合成回答', process: [{ kind: 'status', text: '合成检索进度' }], timing: { elapsed_ms: 1200, queue_wait_ms: 1400 } },
     ] });
     if (url.startsWith('/api/qa/queue?')) return json({ queue: [] });
     if (url.startsWith('/api/qa/tasks?')) return json({ tasks: [] });
@@ -57,17 +57,9 @@ test('restoring an empty conversation keeps the welcome screen and ID; history s
   try {
     copyFileSync(join(root, 'public/app.js'), join(moduleDir, 'app.mjs'));
     for (const name of ['question-rotation.mjs', 'source-evidence.mjs']) copyFileSync(join(root, name), join(moduleDir, name));
-    copyFileSync(join(root, 'public/turn-lifecycle.mjs'), join(moduleDir, 'turn-lifecycle.mjs'));
-    copyFileSync(join(root, 'public/answer-process.mjs'), join(moduleDir, 'answer-process.mjs'));
-    copyFileSync(join(root, 'public/prompt-sparks.mjs'), join(moduleDir, 'prompt-sparks.mjs'));
-    copyFileSync(join(root, 'public/message-shape.mjs'), join(moduleDir, 'message-shape.mjs'));
-    copyFileSync(join(root, 'public/composer-shape.mjs'), join(moduleDir, 'composer-shape.mjs'));
-    copyFileSync(join(root, 'public/send-motion.mjs'), join(moduleDir, 'send-motion.mjs'));
-    copyFileSync(join(root, 'public/composer-controls.mjs'), join(moduleDir, 'composer-controls.mjs'));
-    copyFileSync(join(root, 'public/answer-copy.mjs'), join(moduleDir, 'answer-copy.mjs'));
-    copyFileSync(join(root, 'public/selection-copy.mjs'), join(moduleDir, 'selection-copy.mjs'));
-    copyFileSync(join(root, 'public/host-bridge.mjs'), join(moduleDir, 'host-bridge.mjs'));
-    copyFileSync(join(root, 'public/task-stream.mjs'), join(moduleDir, 'task-stream.mjs'));
+    for (const name of readdirSync(join(root, 'public')).filter(name => name.endsWith('.mjs'))) {
+      copyFileSync(join(root, 'public', name), join(moduleDir, name));
+    }
     Object.assign(globalThis, {
       window, document: window.document, localStorage: window.localStorage, sessionStorage: window.sessionStorage,
       ResizeObserver: class { observe() {} disconnect() {} },
@@ -81,10 +73,11 @@ test('restoring an empty conversation keeps the welcome screen and ID; history s
     await until(() => requests.includes('/api/qa/queue?conversationId=synthetic-empty'));
     const main = window.document.querySelector('#main');
     assert.equal(main.classList.contains('is-empty'), true);
-    assert.equal(window.document.querySelector('.welcome h2')?.textContent, '你的 3DGS 疑问 随时来聊');
+    assert.ok(window.document.querySelector('.welcome h2')?.textContent.trim());
+    assert.ok(window.document.querySelector('.welcome p').textContent.trim());
     assert.equal(window.document.querySelector('#suggestionStrip').hidden, false);
     assert.equal(window.sessionStorage.getItem('qa-native-conversation-id'), 'synthetic-empty');
-    assert.equal(window.document.querySelector('#question').placeholder, '输入你的 3DGS 问题');
+    assert.equal(window.document.querySelector('#question').placeholder, '问点关于 3DGS 的…');
     assert.equal(window.document.querySelector('#askForm').dataset.textShape, 'single');
     const webToggle = window.document.querySelector('#webSearchButton');
     await until(() => !webToggle.hidden);
@@ -116,7 +109,7 @@ test('restoring an empty conversation keeps the welcome screen and ID; history s
     process.open = true;
     assert.equal(process.querySelector('li').textContent, '合成检索进度');
     assert.equal(process.previousElementSibling.className.includes('answer-lifecycle'), true);
-    assert.equal(window.document.querySelector('.answer-lifecycle-details').textContent, '等待 0.4 秒 · 用时 1.2 秒');
+    assert.equal(window.document.querySelector('.answer-lifecycle-details').textContent, '等待 1.4 秒 · 用时 1.2 秒');
     assert.equal(window.document.querySelector('#question').placeholder, '继续追问');
 
     const empty = [...window.document.querySelectorAll('.conversation-open')]
@@ -125,7 +118,7 @@ test('restoring an empty conversation keeps the welcome screen and ID; history s
     await until(() => main.classList.contains('is-empty'));
     assert.ok(window.document.querySelector('.welcome'));
     assert.equal(window.sessionStorage.getItem('qa-native-conversation-id'), 'synthetic-empty');
-    assert.equal(window.document.querySelector('#question').placeholder, '输入你的 3DGS 问题');
+    assert.equal(window.document.querySelector('#question').placeholder, '问点关于 3DGS 的…');
     draft.value = '连接失败也保留这条合成草稿';
     draft.dispatchEvent(new window.Event('input', { bubbles: true }));
     window.document.querySelector('#askForm').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));

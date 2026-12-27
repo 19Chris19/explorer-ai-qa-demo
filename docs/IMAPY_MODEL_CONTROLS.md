@@ -1,6 +1,6 @@
 # IMApy 模型与模式选择
 
-模型选择和快速／深度模式从网站 v0.6.0 起发布。当前稳定配对为网站 v0.6.4 与 Provider v0.8.2。
+模型选择和快速／深度模式从网站 v0.6.0 起发布。当前稳定配对为网站 v0.7.0 与 Provider v0.8.2。
 
 与 Provider 的 `imapy_chat_v1` 配套；不直接读取账号池或调用 IMA。
 `GET /api/qa/chat-capabilities?conversationId=...` 经 BFF 使用内部凭据转发，校验本网站会话归属。
@@ -19,4 +19,4 @@ Provider 默认页、嵌入页和网站使用同一套 `model-picker.js` 与 `mo
 
 [本地候选验收记录](../reports/imapy-model-controls-acceptance.json)保留了 Node 22 离线回归、配套 Provider 合成测试和模拟触屏结果。当时的本地演示使用合成数据，网站入口为 4591。
 
-[v0.6.1 发布说明](https://github.com/19Chris19/explorer-ai-qa-demo/releases/tag/v0.6.1)记录了公网快速／深度两轮问答通过。v0.6.4 没有单独的真实问答复验记录。iOS／Android 真机触控与原生软键盘仍待验收。
+[v0.6.1 发布说明](https://github.com/19Chris19/explorer-ai-qa-demo/releases/tag/v0.6.1)记录了公网快速／深度两轮问答通过。v0.7.0 没有单独的真实问答复验记录。iOS／Android 真机触控与原生软键盘仍待验收。

@@ -23,11 +23,15 @@
 </head>
 <body class="app-page" data-color="blue">
   <a class="skip-link" href="#main">跳转到问答</a>
+  <div class="ambience" aria-hidden="true"></div>
   <div class="shell">
     <header class="site-header">
       <a class="mobile-brand" href="https://3d.explorerglobal.cn/" aria-label="知天下主页">
-        <img src="/site/logo.png" alt="知天下 EXPLORER AI" width="120" height="67">
+        <img src="/site/logo.webp" alt="知天下 EXPLORER AI" width="120" height="67">
       </a>
+      <button id="navToggle" class="icon-button nav-toggle" type="button" aria-controls="siteSidebar" aria-expanded="true" aria-label="收起导航" title="收起导航">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#panel"></use></svg>
+      </button>
       <nav class="top-nav" aria-label="当前板块">
         <a href="/" class="active" aria-current="page" data-i18n="qaNav">AI 问答</a>
       </nav>
@@ -48,7 +52,10 @@
     </header>
       <div id="moreMenu" class="more-menu" hidden>
         <button id="languageButton" class="menu-item menu-setting" type="button" aria-label="切换语言">
-          <span data-i18n="language">语言</span><span id="languageValue" class="menu-value">中文</span>
+          <span data-i18n="language">语言</span><span class="menu-pair" aria-hidden="true"><i lang="zh">中</i><i lang="en">EN</i></span><span id="languageValue" class="chat-control-label">中文</span>
+        </button>
+        <button id="darkModeButton" class="menu-item menu-setting" type="button" aria-pressed="false">
+          <span data-i18n="darkMode">深色模式</span><span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
         </button>
         <div class="menu-item menu-setting theme-setting">
           <span data-i18n="themeColor">主题色</span>
@@ -58,16 +65,9 @@
             <button class="theme-swatch graphite" type="button" data-color-option="graphite" aria-label="石墨" aria-pressed="false" title="石墨"></button>
           </div>
         </div>
-        <button id="darkModeButton" class="menu-item menu-setting" type="button" aria-pressed="false">
-          <span data-i18n="darkMode">深色模式</span><span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
-        </button>
-        <div class="menu-divider"></div>
-        <div class="menu-service"><span data-i18n="serviceStatus">服务状态</span><span id="menuConnection">正在检查连接</span></div>
-        <div class="menu-service"><span data-i18n="siteVersion">网站版本</span><span id="runtimeVersion">正在读取</span></div>
-        <p class="menu-disclaimer" data-i18n="disclaimer">回答可能不完整，请自行核对重要信息。</p>
-        <div class="menu-divider"></div>
-        <div class="menu-about">
-          <p data-i18n="aboutDemo">这是一个示例网站，用 IMApy 和 Provider 接入 IMA 知识库。</p>
+        <div class="menu-foot">
+          <p class="menu-state"><span class="chat-control-label" data-i18n="serviceStatus">服务状态</span><span id="menuConnection">正在检查连接</span><span class="menu-version"><span class="chat-control-label" data-i18n="siteVersion">网站版本</span><span id="runtimeVersion">正在读取</span></span></p>
+          <p class="menu-about"><span data-i18n="aboutDemo">示例网站，资料来自 IMA 知识库。</span></p>
           <p class="menu-links">
             <a href="https://github.com/19Chris19/explorer-ai-qa-demo" target="_blank" rel="noopener noreferrer" data-i18n="siteSource">网站源码</a>
             <a href="https://github.com/19Chris19/ima-qa-web-agent" target="_blank" rel="noopener noreferrer">Provider</a>
@@ -75,9 +75,9 @@
           </p>
         </div>
       </div>
-    <aside class="site-sidebar" aria-label="主站导航">
+    <aside class="site-sidebar" id="siteSidebar" aria-label="主站导航">
       <a class="brand" href="https://3d.explorerglobal.cn/" aria-label="知天下主页">
-        <img src="/site/logo.png" alt="知天下 EXPLORER AI" width="120" height="67">
+        <img src="/site/logo.webp" alt="知天下 EXPLORER AI" width="120" height="67">
       </a>
       <nav class="site-nav">
         <a href="https://3d.explorerglobal.cn/"><span class="nav-icon compass" aria-hidden="true"></span><span data-i18n="worldNav">3DGS世界</span></a>
@@ -119,10 +119,12 @@
         <div id="composerExpanded" class="composer-expanded">
           <div id="queuedTurns" class="queued-turns" aria-label="待发问题" aria-live="polite" hidden></div>
           <div id="requestStatus" class="request-status" role="status"></div>
+          <div id="companionPerch" class="companion-perch"></div>
           <form id="askForm" class="composer">
             <canvas id="composerSparks" class="composer-sparks" aria-hidden="true"></canvas>
             <label class="sr-only" for="question">输入知识库问题</label>
-            <textarea id="question" rows="1" maxlength="2000" placeholder="输入你的 3DGS 问题…"></textarea>
+            <textarea id="question" rows="1" placeholder="输入你的 3DGS 问题…"></textarea>
+            <span id="composerCount" class="composer-count" role="status" hidden></span>
             <div class="composer-foot">
               <div class="composer-tools">
                 <button id="webSearchButton" class="icon-button tool-button web-intent" type="button" aria-label="本轮请求联网" aria-pressed="false" title="本轮请求联网">
@@ -140,6 +142,9 @@
           </form>
           <div class="suggestion-strip" id="suggestionStrip" aria-label="提问建议">
             <div id="suggestionList" class="suggestion-list" aria-live="off"></div>
+            <button id="suggestionRefresh" class="suggestion-refresh" type="button">
+              <svg class="icon" aria-hidden="true"><use href="/icons.svg#refresh"></use></svg><span data-i18n="shuffle">换一批</span>
+            </button>
           </div>
           <p id="composerAccessNote" class="composer-access-note" role="status" hidden></p>
           <div class="composer-meta">

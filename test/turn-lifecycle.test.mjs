@@ -11,7 +11,7 @@ test('formats live answer time without false precision on long turns', () => {
 
 test('keeps queue wait separate from active answer timing', () => {
   assert.deepEqual(lifecycleView({ phase: 'retrieving', elapsedMs: 3250 }), {
-    status: 'retrieving', label: '正在检索资料', details: '已用时 3.3 秒', settled: false,
+    status: 'retrieving', label: '正在查找资料', details: '已用时 3.3 秒', settled: false,
   });
   assert.deepEqual(lifecycleView({ outcome: 'done', elapsedMs: 8720, queueWaitMs: 1320 }), {
     status: 'done', label: '回答完成', details: '等待 1.3 秒 · 用时 8.7 秒', settled: true,
@@ -52,4 +52,14 @@ test('invalid, future and pre-creation timestamps fall back without resetting th
   const fallback = taskLifecycleTiming({ status: 'running', trace: { dispatchedAt: wall + 1 },
     startedAt: new Date(wall - 3000).toISOString() }, {}, 1000, wall);
   assert.equal(elapsedLifecycleTiming(fallback, 1000).elapsedMs, 3000);
+});
+
+test('the handoff describes the requested search and reports composing without a source count in the label', () => {
+  assert.equal(lifecycleView({ elapsedMs: 1199 }).status, 'connecting');
+  const knowledge = lifecycleView({ elapsedMs: 1200 });
+  assert.deepEqual([knowledge.status, knowledge.label], ['retrieving', '正在查找资料']);
+  const web = lifecycleView({ elapsedMs: 1200, web: true });
+  assert.deepEqual([web.status, web.label], ['searching', '正在联网查找资料']);
+  assert.equal(lifecycleView({ phase: 'composing', sources: 15 }).label, '正在梳理资料');
+  assert.equal(lifecycleView({ phase: 'generating', elapsedMs: 9000, web: true }).status, 'generating');
 });

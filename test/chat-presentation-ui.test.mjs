@@ -44,16 +44,16 @@ test('touching nested labels in adjacent references opens only the exact key, in
     const event = new p.window.MouseEvent('pointerdown', { bubbles: true });
     Object.defineProperty(event, 'pointerType', { value: 'touch' }); label.dispatchEvent(event);
     assert.equal(label.dispatchEvent(new p.window.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })), false);
-    const sheet = p.window.document.querySelector('.chat-citation-sheet');
+    const sheet = p.window.document.querySelector('.chat-citation-pop');
     assert.deepEqual([...sheet.querySelectorAll('.chat-source-open')].map(a => a.href), map[key].sources.map(source => source.url));
     sheet.querySelector('.chat-card-close').click();
     await new Promise(resolve => p.window.requestAnimationFrame(resolve));
     assert.equal(p.window.document.activeElement, marker);
   }
-  assert.equal(p.answer.querySelectorAll('.chat-citation-knowledge a, .chat-citation-knowledge button').length, 0);
+  assert.equal(p.answer.querySelectorAll('.chat-citation-knowledge a, .chat-citation-knowledge [data-citation-key]').length, 0);
 });
 
-test('web marker previews on hover/focus and links to its exact source; knowledge marker is static and private', t => {
+test('web marker previews on hover/focus and links to its exact source; knowledge marker is a private passage control', t => {
   const p = page(t);
   p.render('Web[7](@index-ref?id=42) Knowledge[2](@index-ref?id=5) Unknown[9](@index-ref?id=404)', { citationMap: mapping });
   const trigger = p.answer.querySelector('[data-citation-key]');
@@ -64,8 +64,12 @@ test('web marker previews on hover/focus and links to its exact source; knowledg
   assert.equal(trigger.target, '_blank');
   assert.match(trigger.rel, /noopener/);
   assert.match(trigger.rel, /noreferrer/);
-  assert.equal(p.answer.querySelectorAll('button').length, 0);
-  assert.equal(p.answer.querySelectorAll('.chat-citation-static').length, 2);
+  const knowledge = p.answer.querySelector('.chat-citation-knowledge');
+  assert.equal(knowledge.dataset.ref, '2');
+  assert.equal(knowledge.querySelector('button[data-cited]').textContent, '2');
+  assert.equal(knowledge.querySelector('a, [data-citation-key]'), null);
+  assert.doesNotMatch(knowledge.outerHTML, /index:5/u);
+  assert.equal(p.answer.querySelectorAll('.chat-citation-unknown.chat-citation-static').length, 1);
   assert.doesNotMatch(p.answer.innerHTML, /PRIVATE/);
   trigger.dispatchEvent(new p.window.MouseEvent('pointerover', { bubbles: true }));
   const card = p.window.document.querySelector('.chat-citation-card');
@@ -223,7 +227,7 @@ test('a unique web marker preserves native activation, while multiple destinatio
 });
 
 
-test('touch/pen opens a modal source sheet; repeated taps never navigate and backdrop restores focus/draft', async t => {
+test('touch/pen opens a modal source card beside its mark; repeated taps never navigate and backdrop restores focus/draft', async t => {
   const p = page(t);
   p.input.value = 'Keep this draft';
   p.render('Web[7](@index-ref?id=42)', { citationMap: mapping });
@@ -234,15 +238,15 @@ test('touch/pen opens a modal source sheet; repeated taps never navigate and bac
     pointer('pointerover', pointerType); assert.equal(p.window.document.querySelector('.chat-citation-card'), null);
     pointer('pointerdown', pointerType);
     assert.equal(marker.dispatchEvent(new p.window.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })), false);
-    const card = p.window.document.querySelector('.chat-citation-sheet'); assert.ok(card);
+    const card = p.window.document.querySelector('.chat-citation-pop'); assert.ok(card);
     assert.equal(card.getAttribute('aria-modal'), 'true'); assert.equal(p.window.document.body.style.position, 'fixed');
     assert.equal(card.querySelector('.chat-source-open').href, marker.href);
     assert.equal(p.input.value, 'Keep this draft');
     pointer('pointerdown', pointerType);
     assert.equal(marker.dispatchEvent(new p.window.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })), false);
-    assert.equal(p.window.document.querySelector('.chat-citation-sheet'), card);
+    assert.equal(p.window.document.querySelector('.chat-citation-pop'), card);
     card.querySelector('.chat-citation-sources').dispatchEvent(new p.window.Event('scroll', { bubbles: true }));
-    assert.equal(p.window.document.querySelector('.chat-citation-sheet'), card);
+    assert.equal(p.window.document.querySelector('.chat-citation-pop'), card);
     const last = card.querySelector('a'); last.focus();
     p.window.document.dispatchEvent(new p.window.KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
     assert.equal(p.window.document.activeElement, card.querySelector('button'));
@@ -251,9 +255,8 @@ test('touch/pen opens a modal source sheet; repeated taps never navigate and bac
     assert.equal(p.window.document.body.style.position, ''); assert.equal(p.window.document.activeElement, marker);
   }
   pointer('pointerdown', 'touch'); marker.dispatchEvent(new p.window.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
-  const handle = p.window.document.querySelector('.chat-sheet-handle');
-  pointer('pointerdown', 'touch', handle, 10); pointer('pointermove', 'touch', handle, 90); pointer('pointerup', 'touch', handle, 90);
-  assert.equal(p.window.document.querySelector('.chat-citation-sheet'), null); assert.equal(p.input.value, 'Keep this draft');
+  p.window.document.querySelector('.chat-citation-backdrop').dispatchEvent(new p.window.Event('touchmove')); // Scrolling past it puts it away.
+  assert.equal(p.window.document.querySelector('.chat-citation-pop'), null); assert.equal(p.input.value, 'Keep this draft');
 });
 
 test('optional cover is delayed, authenticated through callback, revoked on close; late results never attach to another citation', async t => {

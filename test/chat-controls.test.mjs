@@ -38,6 +38,18 @@ test('latest has hysteresis, preserves manual reading and resumes at the actual 
   assert.equal(p.following, true);
 });
 
+test('a finger on the page holds it still, even when streaming replaces the element under it', t => {
+  const p = fixture(t), line = p.w.document.createElement('p'); p.log.append(line);
+  const touch = (type, y) => line.dispatchEvent(new p.w.TouchEvent(type, { bubbles: true, touches: y === undefined ? [] : [{ clientY: y }] }));
+  touch('touchstart', 300); line.remove(); touch('touchmove', 280);
+  p.grow(1300); assert.equal(p.log.scrollTop, 500, 'new text must not move the page under a dragging finger');
+  assert.equal(p.following, true);
+  touch('touchmove', 310); assert.equal(p.following, false, 'pulling back stops following');
+  touch('touchend'); p.grow(1400); assert.equal(p.log.scrollTop, 500);
+  p.scroll(890); assert.equal(p.following, true, 'momentum that reaches the end follows again');
+  p.grow(1500); assert.equal(p.log.scrollTop, 1000);
+});
+
 test('pointer jump is interruptible and never pulls a reader back after a gesture', t => {
   const p = fixture(t);
   p.input(-1); p.scroll(100);
@@ -152,4 +164,16 @@ test('failure display distinguishes no answer, partial text, cancellation and un
     assert.equal(p.log.querySelectorAll('.answer-outcome').length, 1);
     assert.equal(note.getAttribute('role'), 'status');
   }
+});
+
+test('a held message opens its menu beside the bubble and points it back at the finger', t => {
+  const p = messageFixture(t);
+  p.text.getBoundingClientRect = () => ({ left: 700, right: 1000, top: 100, bottom: 150, width: 300, height: 50 });
+  p.pointer('pointerdown', { x: 900, y: 120 }); p.hold();
+  const panel = p.menu().querySelector('.message-action-panel');
+  assert.equal(panel.style.top, '156px'); assert.equal(panel.style.left, '1000px');
+  assert.equal(panel.style.transformOrigin, '0px 0px');
+  assert.equal(p.message.classList.contains('is-pressed'), true);
+  p.menu().dispatchEvent(new p.w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  assert.equal(p.message.classList.contains('is-pressed'), false);
 });

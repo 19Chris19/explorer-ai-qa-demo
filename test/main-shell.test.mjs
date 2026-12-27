@@ -5,7 +5,7 @@ import { JSDOM } from 'jsdom';
 
 test('shell uses the real main-site asset and complete navigation without a second QA shell', () => {
   const doc = new JSDOM(readFileSync(new URL('../public/index.html', import.meta.url), 'utf8')).window.document;
-  assert.equal(doc.querySelector('.site-sidebar .brand img').getAttribute('src'), '/site/logo.png');
+  assert.equal(doc.querySelector('.site-sidebar .brand img').getAttribute('src'), '/site/logo.webp');
   assert.equal(doc.querySelectorAll('.site-nav a').length, 9);
   assert.equal(doc.querySelectorAll('.site-nav .nav-icon').length, 9);
   assert.equal(doc.querySelector('.site-nav [aria-current="page"]').textContent.trim(), 'AI 问答');

@@ -2,7 +2,9 @@
   'use strict';
   const escape = value => String(value ?? '').replace(/&/gu, '&amp;').replace(/</gu, '&lt;')
     .replace(/>/gu, '&gt;').replace(/"/gu, '&quot;').replace(/'/gu, '&#39;');
-  const labels = { knowledge: '资料检索', web: '联网搜索', answer: '回答生成' };
+  const labels = { knowledge: ['资料检索', 'Knowledge base'], web: ['联网搜索', 'Web search'], answer: ['回答生成', 'Writing'] };
+  const english = () => root.document?.documentElement.lang === 'en' ? 1 : 0;
+  const say = (zh, en) => english() ? en : zh;
   function webUrl(value) {
     try {
       const url = new URL(value);
@@ -31,10 +33,14 @@
     const label = `<span class="chat-citation-label">${content}</span>`;
     const kind = ['web', 'knowledge'].includes(entry?.type) ? entry.type : 'unknown';
     const classes = `chat-citation chat-citation-${kind}`;
-    if (!previewable) return `<sup class="${classes} chat-citation-static" aria-label="${kind === 'knowledge' ? '知识库引用' : '引用'} ${content}"><span class="chat-citation-mark">${content}</span></sup>`;
-    if (targets.length === 1) return `<sup class="${classes}"><a class="chat-citation-mark chat-citation-link" href="${escape(targets[0])}" target="_blank" rel="noopener noreferrer" data-citation-key="${escape(key)}" aria-label="打开网页引用 ${content}（新标签页）" aria-haspopup="dialog" aria-expanded="false" title="悬停预览，点击打开网页">${label}</a></sup>`;
+    // A position in the append-only map ties marks to one source without exposing its upstream key.
+    const ref = entry && kind !== 'unknown' ? ` data-ref="${Object.keys(options.citationMap).indexOf(key) + 1}"` : '';
+    // Knowledge marks only point back into this answer; file and library names stay private.
+    if (kind === 'knowledge') return `<sup class="${classes}"${ref}><button type="button" class="chat-citation-mark chat-citation-button" data-cited aria-label="${say('知识库资料', 'Knowledge source')} ${content}" aria-haspopup="dialog" aria-expanded="false">${label}</button></sup>`;
+    if (!previewable) return `<sup class="${classes} chat-citation-static"${ref} aria-label="${say('引用', 'Reference')} ${content}"><span class="chat-citation-mark">${content}</span></sup>`;
+    if (targets.length === 1) return `<sup class="${classes}"${ref}><a class="chat-citation-mark chat-citation-link" href="${escape(targets[0])}" target="_blank" rel="noopener noreferrer" data-citation-key="${escape(key)}" aria-label="${say(`打开网页引用 ${content}（新标签页）`, `Open web reference ${content} in a new tab`)}" aria-haspopup="dialog" aria-expanded="false" title="${say('悬停预览，点击打开网页', 'Hover to preview, click to open')}">${label}</a></sup>`;
     // A reference may explicitly point to several pages. Never pick one by order.
-    return `<sup class="${classes}"><button type="button" class="chat-citation-mark chat-citation-button" data-citation-key="${escape(key)}" aria-label="选择网页引用 ${content}（${targets.length} 个来源）" aria-haspopup="dialog" aria-expanded="false" title="此引用包含多个网页，请在预览卡片中选择">${label}</button></sup>`;
+    return `<sup class="${classes}"${ref}><button type="button" class="chat-citation-mark chat-citation-button" data-citation-key="${escape(key)}" aria-label="${say(`选择网页引用 ${content}（${targets.length} 个来源）`, `Choose from ${targets.length} sources for reference ${content}`)}" aria-haspopup="dialog" aria-expanded="false" title="${say('此引用包含多个网页，请在预览卡片中选择', 'This reference covers several pages')}">${label}</button></sup>`;
   }
   function protectMath(tokens, state = { math: '' }) {
     for (const token of tokens || []) {
@@ -50,6 +56,56 @@
         for (const cell of [...(token.header || []), ...(token.rows || []).flat()]) protectMath(cell.tokens, state);
       }
     }
+  }
+  const blocks = 'p, li, td, th, blockquote, h1, h2, h3, h4, h5, h6';
+  // The words a mark supports: its own sentence, back to the previous sentence or mark.
+  function passage(mark) {
+    const document = mark.ownerDocument, block = mark.closest(blocks) || mark.parentElement;
+    const walker = document.createTreeWalker(block, 4);
+    let nodes = [], text = '', cut = 0, pending = false, ahead = false;
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (mark.contains(node)) continue;
+      if (!ahead && mark.compareDocumentPosition(node) & 4) {
+        if (text.trim()) break;
+        // Nothing precedes a leading mark, so it speaks for the sentence after it.
+        ahead = true; nodes = []; text = ''; cut = 0; pending = false;
+      }
+      if (node.parentElement.closest('.chat-citation')) { pending = true; continue; }
+      if (pending) { cut = text.length; pending = false; }
+      nodes.push([node, text.length]); text += node.data;
+    }
+    if (ahead) text = /^.*?(?:[。！？；!?;\n]|\.\s|$)/su.exec(text)[0];
+    const end = text.trimEnd().length;
+    const words = value => value.replace(/[\s\p{P}]/gu, '');
+    const body = text.slice(0, end).replace(/[\s\p{P}]+$/u, '');
+    let start = Math.max(...['。', '！', '？', '；', '!', '?', ';', '. ', '\n'].map(stop => body.lastIndexOf(stop) + 1));
+    if (cut > start && words(text.slice(cut, end)).length > 3) start = cut;
+    while (start < end && /[\s，,、。；;.]/u.test(text[start])) start += 1;
+    const place = offset => { const [node, from] = nodes.findLast(([, at]) => at <= offset) || nodes[0]; return [node, Math.min(node.length, offset - from)]; };
+    if (!nodes.length || end <= start) return { text: block.textContent.trim(), block, range: null };
+    const range = document.createRange(); range.setStart(...place(start)); range.setEnd(...place(end));
+    return { text: text.slice(start, end).trim(), block, range };
+  }
+  let dim;
+  function light(marks, hold = 0) {
+    clearTimeout(dim);
+    const document = root.document;
+    document.querySelectorAll('.is-cited').forEach(node => node.classList.remove('is-cited'));
+    root.CSS?.highlights?.delete('cited');
+    if (!marks.length) return;
+    const passages = marks.map(passage), ranges = passages.map(item => item.range).filter(Boolean);
+    marks.forEach(mark => mark.classList.add('is-cited'));
+    if (root.Highlight && root.CSS?.highlights) root.CSS.highlights.set('cited', new root.Highlight(...ranges));
+    else passages.forEach(item => item.block.classList.add('is-cited'));
+    if (hold) dim = setTimeout(() => light([]), hold);
+  }
+  const marksOf = (body, ref) => [...body.querySelectorAll(`.chat-citation[data-ref="${ref}"]`)];
+  function locate(mark) {
+    if (!mark?.isConnected) return;
+    const still = root.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    mark.scrollIntoView?.({ block: 'center', behavior: still ? 'auto' : 'smooth' });
+    light([mark], 2600);
+    if (!still) mark.animate?.([{ transform: 'scale(1)' }, { transform: 'scale(1.7)' }, { transform: 'scale(1)' }], { delay: 260, duration: 620, easing: 'cubic-bezier(.34, 1.56, .64, 1)' });
   }
   const toolIcons = {
     copy: '<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
@@ -75,8 +131,8 @@
   }
   function showToolFeedback(node, success) {
     const action = node.dataset.chatAction;
-    const label = success ? action === 'csv' ? '表格已下载' : action === 'copy-table' ? '表格已复制' : '代码已复制'
-      : action === 'csv' ? '下载失败，请重试' : '复制失败，请重试';
+    const label = success ? action === 'csv' ? say('表格已下载', 'Table downloaded') : action === 'copy-table' ? say('表格已复制', 'Table copied') : say('代码已复制', 'Code copied')
+      : action === 'csv' ? say('下载失败，请重试', 'Download failed, try again') : say('复制失败，请重试', 'Copy failed, try again');
     root.clearTimeout(feedbackTimers.get(node));
     setToolIcon(node, success ? 'check' : 'error');
     node.classList.toggle('is-success', success); node.classList.toggle('is-error', !success);
@@ -100,14 +156,18 @@
       const table = wrap.querySelector('table');
       const tools = document.createElement('div'); tools.className = 'chat-table-tools';
       const disabled = busy || !validTable(table);
-      tools.append(button(document, 'copy-table', '复制表格', disabled), button(document, 'csv', '下载表格（CSV）', disabled));
+      tools.append(button(document, 'copy-table', say('复制表格', 'Copy table'), disabled), button(document, 'csv', say('下载表格（CSV）', 'Download table (CSV)'), disabled));
       if (options.partial) {
-        const note = document.createElement('span'); note.className = 'chat-partial'; note.textContent = '部分回答'; tools.append(note);
+        const note = document.createElement('span'); note.className = 'chat-partial'; note.textContent = say('部分回答', 'Partial answer'); tools.append(note);
       }
       wrap.prepend(tools);
     }
     for (const pre of container.querySelectorAll('pre.answer-code')) {
-      pre.prepend(button(document, 'copy-code', '复制代码', busy));
+      const language = /(?:^|\s)language-([\w+#.-]{1,24})/u.exec(pre.querySelector('code')?.className || '')?.[1];
+      const head = document.createElement('div'); head.className = 'answer-code-head';
+      const name = document.createElement('span'); name.textContent = language || say('代码', 'Code');
+      head.append(name, button(document, 'copy-code', say('复制代码', 'Copy code'), busy));
+      pre.prepend(head);
     }
   }
   function cleanTable(table) {
@@ -158,6 +218,9 @@
     finally { root.document.removeEventListener('copy', listener); }
   }
 
+  // Whether more waits to the right, so its edge can fade instead of cutting words off.
+  const scrollers = '.answer-table-wrap, .answer-code';
+  const edge = node => node.toggleAttribute('data-more', node.scrollWidth - node.clientWidth - node.scrollLeft > 4);
   const bound = new WeakSet();
   let card, anchor, closing, touchActivation, restoringFocus = false, backdrop, modal = false;
   const coverTimeoutMs = 2000;
@@ -184,7 +247,13 @@
     for (const dispose of cleanup.splice(0)) dispose();
     const previous = anchor;
     previous?.setAttribute('aria-expanded', 'false'); previous?.removeAttribute('aria-controls');
-    card?.remove(); backdrop?.remove(); card = null; backdrop = null; anchor = null; modal = false;
+    backdrop?.remove();
+    if (card && modal && card.animate && !root.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      const ghost = card; ghost.inert = true; ghost.removeAttribute('id');
+      ghost.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.35)' }], { duration: 170, easing: 'cubic-bezier(.4, 0, .8, .4)', fill: 'forwards' })
+        .finished.then(() => ghost.remove(), () => ghost.remove());
+    } else card?.remove();
+    card = null; backdrop = null; anchor = null; modal = false;
     if (restore && previous?.isConnected) {
       const focus = () => { restoringFocus = true; previous.focus({ preventScroll: true }); restoringFocus = false; };
       focus();
@@ -195,7 +264,7 @@
     }
   }
   function positionCard(trigger) {
-    if (!card || modal) return;
+    if (!card) return;
     card.style.maxHeight = '';
     const rect = trigger.getBoundingClientRect();
     card.style.left = `${Math.max(8, Math.min(rect.left, root.innerWidth - card.offsetWidth - 8))}px`;
@@ -204,6 +273,7 @@
     const placeBelow = card.offsetHeight <= below || below >= above;
     card.style.maxHeight = `${Math.min(480, Math.max(80, placeBelow ? below : above))}px`;
     card.style.top = `${Math.max(8, placeBelow ? rect.bottom + 8 : rect.top - card.offsetHeight - 8)}px`;
+    card.style.transformOrigin = `${rect.left + rect.width / 2 - card.offsetLeft}px ${placeBelow ? '-10px' : 'calc(100% + 10px)'}`;
   }
   function lockBackground(document) {
     const body = document.body, html = document.documentElement, y = root.scrollY || 0;
@@ -217,21 +287,6 @@
       html.style.overflow = before.htmlOverflow;
       if (y) root.scrollTo(0, y);
     });
-  }
-  function bindHandle(handle) {
-    let start = null, distance = 0;
-    handle.addEventListener('pointerdown', event => {
-      if (event.button && event.button !== 0) return;
-      start = event.clientY; distance = 0; handle.setPointerCapture?.(event.pointerId);
-    });
-    handle.addEventListener('pointermove', event => {
-      if (start === null || !card) return;
-      distance = Math.max(0, event.clientY - start); card.style.transform = `translateY(${distance}px)`;
-    });
-    const end = () => { if (distance >= 64) closeCard(true); else if (card) card.style.transform = ''; start = null; distance = 0; };
-    handle.addEventListener('pointerup', end);
-    handle.addEventListener('pointercancel', () => { start = null; distance = 0; if (card) card.style.transform = ''; });
-    handle.addEventListener('click', event => { if (event.detail === 0) closeCard(true); });
   }
   async function loadCovers(options, rows, ticket, state) {
     if (previewController || ticket !== generation || !card || state.expired || typeof options.loadPreview !== 'function') return;
@@ -260,7 +315,7 @@
         if (!result?.blob) continue;
         const url = root.URL.createObjectURL(result.blob);
         const frame = open.ownerDocument.createElement('div'); frame.className = 'chat-source-cover';
-        const image = open.ownerDocument.createElement('img'); image.alt = '网页封面'; image.decoding = 'async'; image.referrerPolicy = 'no-referrer';
+        const image = open.ownerDocument.createElement('img'); image.alt = say('网页封面', 'Page cover'); image.decoding = 'async'; image.referrerPolicy = 'no-referrer';
         let release = true;
         try {
           const loaded = typeof image.decode === 'function' ? null : new Promise(resolve => {
@@ -281,40 +336,49 @@
   function showCard(trigger, options, sheet = false, state = { deadline: 0, expired: false, attempted: new Set() }) {
     if (restoringFocus) return;
     const entry = options.citationMap?.[trigger.dataset.citationKey];
+    const cited = trigger.hasAttribute('data-cited');
     const sources = entry?.type === 'web' ? (entry.sources || []).filter(source => webUrl(source.url)) : [];
-    if (!sources.length) return;
+    if (!sources.length && !cited) return;
     if (anchor === trigger && card?.isConnected && modal === sheet) { clearTimeout(closing); return; }
     closeCard(); anchor = trigger; modal = sheet; coverState = state;
     const document = trigger.ownerDocument, ticket = generation;
-    card = document.createElement('div'); card.className = `chat-citation-card${sheet ? ' chat-citation-sheet' : ''}`; card.id = 'chat-citation-card';
-    card.setAttribute('role', 'dialog'); card.setAttribute('aria-label', `网页引用 ${trigger.textContent}`);
+    card = document.createElement('div'); card.className = `chat-citation-card${sheet ? ' chat-citation-pop' : ''}`; card.id = 'chat-citation-card';
+    card.setAttribute('role', 'dialog'); const heading = `${cited ? say('知识库资料', 'Knowledge source') : say('网页来源', 'Web source')} · ${trigger.textContent}`;
+    card.setAttribute('aria-label', heading);
     if (sheet) {
       card.setAttribute('aria-modal', 'true');
       backdrop = document.createElement('div'); backdrop.className = 'chat-citation-backdrop'; backdrop.setAttribute('aria-hidden', 'true');
-      backdrop.addEventListener('click', () => closeCard(true)); document.body.append(backdrop);
-      const handle = button(document, 'close-sheet', '下拉关闭来源面板'); handle.className = 'chat-sheet-handle';
-      handle.replaceChildren(document.createElement('span')); bindHandle(handle); card.append(handle);
-      const title = document.createElement('h2'); title.className = 'chat-sheet-heading'; title.textContent = `网页来源 · ${trigger.textContent}`; card.append(title);
+      backdrop.addEventListener('click', () => closeCard(true));
+      // Reaching past the card to move the page also puts it away.
+      backdrop.addEventListener('touchmove', () => closeCard(true), { passive: true }); document.body.append(backdrop);
     }
-    const close = button(document, 'close-citation', '关闭引用'); close.classList.add('chat-card-close');
+    const close = button(document, 'close-citation', say('关闭引用', 'Close reference')); close.classList.add('chat-card-close');
     close.addEventListener('click', () => closeCard(true)); card.append(close);
     const content = document.createElement('div'); content.className = 'chat-citation-sources';
     const rows = [];
+    if (cited) {
+      const marks = marksOf(trigger.closest('.message-content') || trigger.getRootNode(), trigger.parentElement.dataset.ref);
+      const name = document.createElement('strong'); name.className = 'chat-source-title';
+      name.textContent = `${heading} · ${say(`支撑 ${marks.length} 处`, `${marks.length} ${marks.length > 1 ? 'passages' : 'passage'}`)}`;
+      content.append(name, ...marks.map(mark => passageButton(document, mark, mark === trigger.parentElement)));
+      card.classList.add('is-knowledge');
+    }
     for (const source of sources) {
       const section = document.createElement('section');
       const open = document.createElement('a'); open.href = webUrl(source.url); open.target = '_blank';
       open.rel = 'noopener noreferrer'; open.className = 'chat-source-open';
-      open.setAttribute('aria-label', `${source.title || '网页来源'}（新标签页打开）`);
-      const title = document.createElement('strong'); title.className = 'chat-source-title'; title.textContent = source.title || '网页来源';
+      open.setAttribute('aria-label', `${source.title || say('网页来源', 'Web page')}${say('（新标签页打开）', ' (opens in a new tab)')}`);
+      const title = document.createElement('strong'); title.className = 'chat-source-title'; title.textContent = source.title || say('网页来源', 'Web page');
       const domain = document.createElement('small'); domain.className = 'chat-source-domain'; domain.textContent = new URL(webUrl(source.url)).hostname;
       const excerpt = document.createElement('p'); excerpt.className = 'chat-source-excerpt';
-      excerpt.textContent = source.snippet || '该网页未提供内容摘录';
+      excerpt.textContent = source.snippet || say('该网页未提供内容摘录', 'This page offered no excerpt');
       if (!source.snippet) excerpt.classList.add('is-empty');
       open.append(title, domain, excerpt); section.append(open); content.append(section); rows.push({ source, open });
     }
     card.append(content); document.body.append(card);
     trigger.setAttribute('aria-expanded', 'true'); trigger.setAttribute('aria-controls', card.id);
-    if (sheet) { lockBackground(document); close.focus({ preventScroll: true }); } else positionCard(trigger);
+    if (sheet) { lockBackground(document); close.focus({ preventScroll: true }); }
+    positionCard(trigger);
     card.addEventListener('focusout', event => { if (!modal && event.relatedTarget !== anchor && !card?.contains(event.relatedTarget)) closeCard(); });
     card.addEventListener('pointerenter', () => clearTimeout(closing));
     card.addEventListener('pointerleave', () => { if (!modal) closing = setTimeout(() => { if (!card?.contains(document.activeElement)) closeCard(); }, 180); });
@@ -323,6 +387,12 @@
     content.addEventListener('scroll', () => {
       clearTimeout(coverTimer); coverTimer = setTimeout(() => loadCovers(options, rows.filter(row => !row.open.querySelector('img')), ticket, state), 300);
     }, { passive: true });
+  }
+  function passageButton(document, mark, here) {
+    const node = document.createElement('button'); node.type = 'button'; node.className = 'chat-passage';
+    node.textContent = passage(mark).text; if (here) node.setAttribute('aria-current', 'true');
+    node.addEventListener('click', () => { closeCard(); locate(mark); });
+    return node;
   }
   function bind(element, options = {}) {
     if (anchor && !anchor.isConnected) closeCard();
@@ -338,10 +408,10 @@
           // decoded within the deadline. Keep the original request and nodes.
           [...card.querySelectorAll('.chat-source-open')].forEach((open, index) => {
             const source = next[index];
-            open.setAttribute('aria-label', `${source.title || '网页来源'}（新标签页打开）`);
-            open.querySelector('.chat-source-title').textContent = source.title || '网页来源';
+            open.setAttribute('aria-label', `${source.title || say('网页来源', 'Web page')}${say('（新标签页打开）', ' (opens in a new tab)')}`);
+            open.querySelector('.chat-source-title').textContent = source.title || say('网页来源', 'Web page');
             const excerpt = open.querySelector('.chat-source-excerpt');
-            excerpt.textContent = source.snippet || '该网页未提供内容摘录'; excerpt.classList.toggle('is-empty', !source.snippet);
+            excerpt.textContent = source.snippet || say('该网页未提供内容摘录', 'This page offered no excerpt'); excerpt.classList.toggle('is-empty', !source.snippet);
           });
           positionCard(anchor);
         } else {
@@ -352,8 +422,11 @@
       }
     }
     element.chatPresentation = options;
+    element.querySelectorAll(scrollers).forEach(edge);
     if (bound.has(element)) return;
     bound.add(element);
+    element.addEventListener('scroll', event => { if (event.target.matches?.(scrollers)) edge(event.target); }, { capture: true, passive: true });
+    if (root.ResizeObserver) new root.ResizeObserver(() => element.querySelectorAll(scrollers).forEach(edge)).observe(element);
     element.addEventListener('pointerdown', event => {
       const trigger = event.target.closest?.('[data-citation-key]');
       touchActivation = trigger && ['touch', 'pen'].includes(event.pointerType)
@@ -362,11 +435,14 @@
     element.addEventListener('pointercancel', () => { touchActivation = null; });
     element.addEventListener('pointerover', event => {
       if (modal || ['touch', 'pen'].includes(event.pointerType)) return;
+      const mark = event.target.closest?.('.chat-citation[data-ref]');
+      if (mark) light(marksOf(element, mark.dataset.ref));
       const trigger = event.target.closest?.('[data-citation-key]');
       if (trigger) showCard(trigger, element.chatPresentation);
     });
     element.addEventListener('pointerout', event => {
       if (modal) return;
+      if (event.target.closest?.('.chat-citation[data-ref]')) light([]);
       if (event.target.closest?.('[data-citation-key]') && !card?.contains(event.relatedTarget)) {
         closing = setTimeout(() => { if (anchor !== element.ownerDocument.activeElement && !card?.contains(element.ownerDocument.activeElement)) closeCard(); }, 180);
       }
@@ -376,7 +452,7 @@
       if (trigger && !modal && touchActivation?.trigger !== trigger) showCard(trigger, element.chatPresentation, narrow());
     });
     element.addEventListener('focusout', event => {
-      if (!modal && !card?.contains(event.relatedTarget) && !event.relatedTarget?.closest?.('[data-citation-key]')) closeCard();
+      if (!modal && !card?.contains(event.relatedTarget) && !event.relatedTarget?.closest?.('[data-citation-key], [data-cited]')) closeCard();
     });
     element.addEventListener('keydown', event => {
       const trigger = event.target.closest?.('[data-citation-key]');
@@ -385,6 +461,11 @@
       }
     });
     element.addEventListener('click', async event => {
+      const cited = event.target.closest?.('[data-cited]');
+      if (cited) {
+        if (anchor === cited) { closeCard(true); return; }
+        showCard(cited, element.chatPresentation, narrow()); if (event.detail === 0) card?.querySelector('.chat-passage')?.focus(); return;
+      }
       const trigger = event.target.closest?.('[data-citation-key]');
       if (trigger) {
         const entry = element.chatPresentation.citationMap?.[trigger.dataset.citationKey];
@@ -442,7 +523,7 @@
     if (!section) { section = container.ownerDocument.createElement('div'); section.className = 'chat-suggestions'; container.append(section); }
     if (section.dataset.questions !== JSON.stringify(questions)) {
       section.replaceChildren(); section.dataset.questions = JSON.stringify(questions);
-      section.setAttribute('aria-label', '继续追问');
+      section.setAttribute('aria-label', say('继续追问', 'Ask next'));
       for (const question of questions) {
         const control = button(container.ownerDocument, 'suggestion', question);
         control.addEventListener('click', () => {
@@ -454,10 +535,10 @@
     }
     for (const control of section.querySelectorAll('button')) {
       control.disabled = disabled || Boolean(input.value.trim());
-      control.title = input.value.trim() ? '请先处理输入框中的草稿' : '填入输入框，编辑后发送';
+      control.title = input.value.trim() ? say('请先处理输入框中的草稿', 'Clear the draft in the box first') : say('填入输入框，编辑后发送', 'Fill the box, then edit and send');
     }
   }
-  function renderProcess(container, values, complete = false) {
+  function renderProcess(container, values, complete = false, facts = {}) {
     const steps = new Map();
     for (const step of values || []) {
       if (Object.hasOwn(labels, step?.phase) && ['running', 'completed', 'failed', 'cancelled'].includes(step.status)) steps.set(step.phase, step);
@@ -466,7 +547,7 @@
     if (!steps.size) { details?.remove(); return; }
     if (!details) {
       details = container.ownerDocument.createElement('details'); details.className = 'chat-process';
-      const summary = container.ownerDocument.createElement('summary'); summary.textContent = '回答过程';
+      const summary = container.ownerDocument.createElement('summary'); summary.textContent = say('回答过程', 'How it was answered');
       details.append(summary, container.ownerDocument.createElement('ol'));
       const body = container.querySelector(':scope > .message-content, :scope > .answer-markdown');
       if (body) body.before(details); else container.prepend(details);
@@ -474,13 +555,74 @@
     if (complete && details.dataset.settled !== 'true') { details.open = false; details.dataset.settled = 'true'; }
     const list = details.querySelector('ol'); list.replaceChildren();
     for (const [phase, step] of steps) {
-      const item = container.ownerDocument.createElement('li'); item.dataset.stepId = `chat:${phase}`;
-      item.textContent = `${labels[phase]} · ${{ running: complete ? '已中断' : '进行中', completed: '已完成', failed: '未完成', cancelled: '已停止' }[step.status]}`;
+      const item = container.ownerDocument.createElement('li'); item.dataset.stepId = `chat:${phase}`; item.dataset.status = step.status;
+      const count = Number(facts[`${phase}_source_count`]);
+      item.textContent = [labels[phase][english()],
+        { running: complete ? ['已中断', 'interrupted'] : ['进行中', 'in progress'], completed: ['已完成', 'done'], failed: ['未完成', 'incomplete'], cancelled: ['已停止', 'stopped'] }[step.status][english()],
+        count > 0 ? say(`${count} 条资料`, `${count} sources`) : '', step.took || ''].filter(Boolean).join(' · ');
       list.append(item);
     }
   }
+  // One row under the answer: what the text actually cites, and where. Without marks only the retrieved total is known.
+  function renderSources(container, total) {
+    const document = container.ownerDocument, body = container.querySelector(':scope > .message-content');
+    const wasOpen = container.querySelector(':scope > .answer-sources')?.dataset.open === 'true';
+    container.querySelectorAll(':scope > :is(.source-count, .answer-sources)').forEach(node => node.remove());
+    const count = Number.isSafeInteger(Number(total)) ? Math.max(0, Number(total)) : 0;
+    const rows = new Map(), entries = Object.values(body?.chatPresentation?.citationMap || {});
+    // One row per page or knowledge entry, even when a mark names several pages.
+    for (const mark of body?.querySelectorAll('.chat-citation[data-ref]') || []) {
+      const entry = entries[mark.dataset.ref - 1]; if (!entry) continue;
+      const pages = entry.type === 'web' ? (entry.sources || []).filter(source => webUrl(source?.url)) : [];
+      for (const page of pages.length ? pages : [null]) {
+        const id = page ? webUrl(page.url) : mark.dataset.ref;
+        if (!rows.has(id)) rows.set(id, { type: entry.type, page, marks: new Set(), numbers: new Set() });
+        rows.get(id).marks.add(mark); rows.get(id).numbers.add(mark.textContent.trim());
+      }
+    }
+    if (!count && !rows.size) return [];
+    const toggle = document.createElement(rows.size ? 'button' : 'div'); toggle.className = 'source-count';
+    if (!rows.size) { toggle.textContent = say(`检索资料 ${count} 条`, `${count} sources retrieved`); return [toggle]; }
+    toggle.type = 'button'; toggle.textContent = say(`参考资料 ${rows.size}`, `${rows.size} ${rows.size > 1 ? 'references' : 'reference'}`);
+    const panel = document.createElement('div'); panel.className = 'answer-sources';
+    const inner = document.createElement('div'); panel.append(inner);
+    const note = document.createElement('p'); note.className = 'answer-sources-note';
+    note.textContent = count > rows.size ? say(`正文引用了 ${rows.size} 条，共检索到 ${count} 条`, `${rows.size} cited in the text, ${count} retrieved`) : say('点一条，回到正文里引用它的地方', 'Pick one to see where the text uses it');
+    const list = document.createElement('ol'); inner.append(note, list);
+    for (const row of rows.values()) {
+      const marks = [...row.marks], url = row.page && webUrl(row.page.url);
+      const item = document.createElement('li'); item.className = `answer-source is-${row.type}`;
+      const go = document.createElement('button'); go.type = 'button'; go.className = 'answer-source-go';
+      const number = document.createElement('span'); number.className = 'answer-source-number'; number.textContent = [...row.numbers].slice(0, 3).join(' ');
+      const text = document.createElement('span'); text.className = 'answer-source-text';
+      const title = document.createElement('strong'), detail = document.createElement('small');
+      const places = marks.length > 1 ? say(`${marks.length} 处引用`, `cited ${marks.length} times`) : '';
+      title.textContent = url ? row.page.title || say('网页来源', 'Web page') : `“${passage(marks[0]).text}”`;
+      detail.textContent = [url ? new URL(url).hostname : say('知识库资料', 'Knowledge base'), places].filter(Boolean).join(' · ');
+      text.append(title, detail); go.append(number, text); item.append(go);
+      let turn = 0;
+      go.addEventListener('click', () => locate(marks[turn++ % marks.length]));
+      go.addEventListener('pointerenter', event => { if (event.pointerType === 'mouse') light(marks); });
+      go.addEventListener('pointerleave', event => { if (event.pointerType === 'mouse' && !turn) light([]); });
+      if (url) {
+        const open = document.createElement('a'); open.className = 'answer-source-open'; open.href = url; open.target = '_blank'; open.rel = 'noopener noreferrer';
+        open.setAttribute('aria-label', say('打开网页（新标签页）', 'Open page in a new tab')); open.title = say('打开网页', 'Open page');
+        open.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 16 17 7M9 7h8v8"/></svg>';
+        item.append(open);
+      }
+      list.append(item);
+    }
+    const show = open => { panel.dataset.open = String(open); panel.inert = !open; toggle.setAttribute('aria-expanded', String(open)); };
+    toggle.addEventListener('click', () => {
+      show(panel.dataset.open !== 'true');
+      // Once unfolded, bring it clear of the composer.
+      if (panel.dataset.open === 'true') setTimeout(() => panel.scrollIntoView?.({ block: 'nearest', behavior: root.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }), 240);
+    });
+    show(wasOpen);
+    return [toggle, panel];
+  }
   if (root.document) {
-    root.document.addEventListener('pointerdown', event => { if (card && !modal && !card.contains(event.target) && !event.target.closest?.('[data-citation-key]')) closeCard(); });
+    root.document.addEventListener('pointerdown', event => { if (card && !modal && !card.contains(event.target) && !event.target.closest?.('[data-citation-key], [data-cited]')) closeCard(); });
     root.document.addEventListener('keydown', event => {
       if (!card) return;
       if (event.key === 'Escape') { event.preventDefault(); closeCard(true); return; }
@@ -495,9 +637,9 @@
     root.addEventListener('resize', () => { if (anchor?.isConnected && card) positionCard(anchor); });
   }
   function stableHtml(element) {
-    return element.outerHTML.replace(/ aria-controls="chat-citation-card"/gu, '')
+    return element.outerHTML.replace(/ data-more=""/gu, '').replace(/ aria-controls="chat-citation-card"/gu, '')
       .replace(/ aria-expanded="true"/gu, ' aria-expanded="false"');
   }
-  root.ChatPresentation = { stableHtml, citation, protectMath, decorate, bind, closeCard, renderSuggestions, renderProcess,
+  root.ChatPresentation = { stableHtml, citation, protectMath, decorate, bind, closeCard, renderSuggestions, renderProcess, renderSources,
     webUrl, previewLoader, tableRows, csv, tsv, spreadsheetCell, copyTable };
 })(globalThis);

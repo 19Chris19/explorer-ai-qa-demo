@@ -31,7 +31,12 @@ test('actual site app renders chat_v1 citations and recommendations, preserves t
     await until(() => ui.document.querySelector('.chat-suggestions button') && !ui.document.querySelector('#sendButton').classList.contains('is-busy'));
     assert.equal(input.question, 'Synthetic question');
     assert.equal(ui.document.querySelector('[data-citation-key="index:42"]').textContent, '7');
-    assert.equal(ui.document.querySelectorAll('.chat-citation-static').length, 1);
+    const knowledge = ui.document.querySelector('.chat-citation-knowledge');
+    assert.equal(knowledge.dataset.ref, '2');
+    assert.equal(knowledge.querySelector('button[data-cited]').textContent, '2');
+    assert.equal(knowledge.querySelector('a, [data-citation-key]'), null);
+    assert.equal(ui.document.querySelector('button.source-count').getAttribute('aria-expanded'), 'false');
+    assert.equal(ui.document.querySelectorAll('.answer-source').length, 2);
     assert.match(ui.document.querySelector('.chat-process').textContent, /联网搜索/);
     assert.ok(ui.requests.some(row => row.url === '/api/qa/tasks/synthetic-task?presentation=chat_v1'));
     ui.document.querySelector('.chat-suggestions button').click();
